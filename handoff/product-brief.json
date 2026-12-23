@@ -3,8 +3,8 @@
  "documentType": "product-brief",
  "productId": "citymeter-landexpropriation",
  "productName": "CityMETER: Land Expropriation",
- "productVersion": "0.1.1",
- "releaseTag": "20261223-r2",
+ "productVersion": "0.2.0",
+ "releaseTag": "20261224-r1",
  "updatedOn": "2026-12-23",
  "status": "draft_for_owner_review",
  "repository": "https://github.com/montri-th/landexpropriation",
@@ -47,11 +47,15 @@
   {
    "id": "INV06",
    "rule": "ไม่นับอาคาร แปลงที่ดิน หรือประชากรในเขต"
+  },
+  {
+   "id": "INV07",
+   "rule": "เส้นที่ไปไม่ถึงแขวงหรือตำบลที่ พ.ร.ฎ. ระบุคือเส้นที่ควรตรวจก่อน ไม่ใช่เส้นที่ผิด หน้าเว็บบอกชื่อที่ขาด ไม่ลบเส้น"
   }
  ],
  "delivery": {
   "kind": "static site",
-  "cacheTag": "?v=20261223-r2",
+  "cacheTag": "?v=20261224-r1",
   "tests": "npm test",
   "liveCheck": "npm run verify:live"
  },

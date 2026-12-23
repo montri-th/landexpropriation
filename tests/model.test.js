@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {termOf, todayInBangkok, daysBetween, filterDecrees, searchText, sortDecrees, farthest, heading, metres, versionOf, pointOf} from '../js/model.js';
+import {termOf, todayInBangkok, daysBetween, filterDecrees, searchText, sortDecrees, farthest, heading, metres, versionOf, pointOf, reachOf, fallsShort} from '../js/model.js';
 import {readColor, readPosition, FAMILIES} from '../js/scales.js';
 import {lanes} from '../js/charts.js';
 import {sheetsInView, cornersFor, sheetAddress, sheetBytes} from '../js/gazette-overlay.js';
@@ -108,4 +108,16 @@ test('a printed map reaches the map library from memory, by its own address, nev
   await assert.rejects(sheetBytes('blob:https://example.org/1', fake), /not a sheet address/);
   const code = readFileSync(new URL('../js/gazette-overlay.js', import.meta.url), 'utf8');
   assert.doesNotMatch(code, /createObjectURL/);
+});
+
+test('reach: counted for the version on view; no list is no answer, never a miss', () => {
+  const both = {named: [4, 2, 4], aligned: {}}, one = {named: [3, 1, null], aligned: null}, none = {named: null, aligned: null};
+  assert.deepEqual(reachOf(both, 'draft'), {named: 4, reached: 2});
+  assert.deepEqual(reachOf(both, 'aligned'), {named: 4, reached: 4});
+  assert.deepEqual(reachOf(one, 'aligned'), {named: 3, reached: 1}, 'a line with one version keeps its own count');
+  assert.equal(reachOf(none), null);
+  assert.deepEqual([both, one, none, null].map(l => fallsShort(l)), [false, true, false, false]);
+  const rows = [both, one, none, null].map((line, i) => ({id: String(i), provinces: [], line}));
+  const kept = filterDecrees(rows, {search: '', method: 'short'}, {lineOf: d => d.line, textOf: () => ''});
+  assert.deepEqual(kept.map(d => d.id), ['1']);
 });

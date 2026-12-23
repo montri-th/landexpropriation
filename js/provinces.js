@@ -63,7 +63,7 @@ export function buildProvinceModel(rows, geojson, {datasetCodes = null} = {}) {
 export function installProvinceLayers(map, geojson, {onSelect, fill = true, outlineBefore} = {}) {
   const beforeId = firstLineLayerId(map);
   map.addSource(SOURCE, {type: 'geojson', data: {type: 'FeatureCollection', features: []}, promoteId: 'code',
-    attribution: L('ขอบเขตจังหวัด: ', 'Provinces: ') + '<a href="https://github.com/chingchai/OpenGISData-Thailand" target="_blank" rel="noopener">OpenGISData-Thailand</a> (CC BY 4.0)'});
+    attribution: L('ขอบเขต: ', 'Boundaries: ') + '<a href="https://github.com/chingchai/OpenGISData-Thailand" target="_blank" rel="noopener">OpenGISData-Thailand</a> (CC BY 4.0)'});
   const outlineColor = () => ['case', ['==', ['get', 'quiet'], 1], cssVar('--border-default', '#C9D0CB'), cssVar('--border-emphasis', '#7D877F')];
   // The frames carry no count fill here — the province chips carry the number (`fill: false`), so the colours of the
   // survey lines stay the only colours on the map.

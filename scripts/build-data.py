@@ -6,6 +6,7 @@ Inputs (one folder, never committed; receipts of every file go to data/build-rep
   drafts.json            the drafted survey lines, their road-aligned twins, check points and sheet placements
   maps/*.webp            the printed map of each gazette page: paper transparent, north-up, Web Mercator
   yardstick.json         results of the road test (methods compared on one yardstick)
+  places.json            the subdistricts each decree names, their frames, and how far the zone stays from each
 
   python3 -I scripts/build-data.py --inputs <folder>
 
@@ -77,7 +78,10 @@ def tidy(s):
     s = clean(s).translate(THAI)
     s = re.sub(r'หมายเลข(?=\d)', 'หมายเลข ', s)
     s = re.sub(r'(หมายเลข \d+)(?=[ก-๙])', r'\1 ', s)
-    return re.sub(r'\s+-\s+', ' – ', s)
+    s = re.sub(r'(?<=[^\s(])\((?=[ก-๙])', ' (', s)
+    s = re.sub(r'\)(?=[ก-๙])', ') ', s)
+    if s.startswith('โครงการ'): s = re.sub(r'(?<=[^\s])(จังหวัด[ก-๙]+)$', r' \1', s)
+    return re.sub(r'\s+-\s+', ' – ', s).replace('สุไหงโก – ลก', 'สุไหงโก-ลก')
 
 def project_name(text):
     """A project's own words when the sheet states a purpose at length"""
@@ -87,7 +91,7 @@ def project_name(text):
     if m and 'รถไฟฟ้า' in s: return f'รถไฟฟ้าสาย{m.group(1)} ช่วง{m.group(2).strip()}'
     if 'รถไฟความเร็วสูง' in s:
         m = re.search(r'(ช่วง[^()]+)(\(.*\))?\s*$', s); return 'รถไฟความเร็วสูง ' + (m.group(1).strip() if m else '')
-    s = re.sub(r'^(ที่ดินที่จะเวนคืนตามพระราชกฤษฎีกานี้)?\s*(มีวัตถุประสงค์)?\s*(เพื่อ)?\s*(ใช้)?(ใน)?(การ)?(?=(ก่อสร้าง|สร้าง|ขยาย|ปรับปรุง|ดำเนิน))', '', s)
+    s = re.sub(r'^(ที่ดินที่จะเวนคืนตามพระราชกฤษฎีกานี้)?\s*(มีวัตถุประสงค์)?\s*(เพื่อ)?\s*(ประโยชน์\s*(แก่|ใน|ของ)?\s*(การชลประทาน|การคมนาคม|การขนส่ง|การทหาร|ราชการ)?)?\s*(ใช้)?(ใน)?(การ)?(?=(ก่อสร้าง|สร้าง|ขยาย|ปรับปรุง|ดำเนิน))', '', s)
     m = re.search(r'ตาม(โครงการ.+)$', s)
     if m and s.startswith(('ก่อสร้าง', 'สร้าง')) and len(m.group(1)) > 12: s = m.group(1)
     return s if len(s) <= 170 else None
@@ -145,6 +149,9 @@ for r in T['16_GIS_REVIEW']:
     landmark[r['decree_id']] = [round(float(r['value_m'])), clean(r['finding_th'])]
 
 KINDS_DOC = {'boundary_decree': '', 'repeal': 'repeal', 'boundary_amendment': 'amend', 'rename_amendment': 'amend', 'corrigendum': 'corrigendum', 'non_spatial_context_decree': 'context', 'non_boundary_amendment': 'amend'}
+# What a reader must know about one map before trusting its printed grid.
+NOTE = {'EXD-TH-0354': ['ละติจูดที่พิมพ์บนแผนที่นี้ต่ำกว่าตำแหน่งจริงราว 10.5 ลิปดา (19.5 กม.) ตรวจกับโรงเรียนและสถานพยาบาลที่พิมพ์ไว้ 5 แห่ง',
+                        'The latitudes printed on this map are about 10.5 minutes (19.5 km) too low, checked on five schools and health facilities printed on it']}
 METHOD = {'mrta_linework': 'agency', 'gazette_map_manual': 'grid', 'gazette_map_manual_printed_utm_grid': 'grid', 'gazette_map_line_trace': 'grid',
           'gazette_map_osm_control': 'roads', 'gazette_image_to_osm_similarity': 'roads', 'gazette_image_to_osm_affine': 'roads'}
 
@@ -261,13 +268,29 @@ for r in order:
             'checks': [integer(s26.get('reference_check_count')), round(num(s26.get('check_rmse_m')), 1) if s26.get('check_rmse_m') not in (None, '') else None,
                        round(num(s26.get('check_max_m')), 1) if s26.get('check_max_m') not in (None, '') else None],
             'gridfit': round(num(rg['rmse_m']), 1) if m == 'grid' and rg['rmse_m'] not in (None, '') else None,
-            'landmark': landmark.get(d) if m != 'roads' else None, 'state': q['qa_disposition'], 'pdf': str(q['pdf_page']),
+            'note': NOTE.get(d), 'landmark': landmark.get(d) if m != 'roads' else None, 'state': q['qa_disposition'], 'pdf': str(q['pdf_page']),
         })
         if g['controls']:
             checks[d] = [[round(c[0], 6), round(c[1], 6), round(c[2], 6), round(c[3], 6), c[4], c[5], clean(c[6])] for c in g['controls']]
     rows.append([d, name, clean(r['title_th']) if clean(r['title_th']) != name else None, iso(r['gazette_date']), iso(r['effective_from']), integer(r['term_years']), iso(r['anniversary_screen_date']),
                  agency(r['agency_th']), kind(p.get('sector'), name, r['title_th']), list(place), place, (main or {}).get('gazette_url') or link.get(r['source_id']) or link.get('D:' + d), cite,
                  KINDS_DOC.get((h or {}).get('instrument_kind'), ''), line, notice or None, w if any(v is not None for v in w) else None])
+
+# ---------- the subdistricts a decree names: how far its zone stays from each (0 = enters it) ----------
+P = json.loads((SRC / 'places.json').read_text('utf-8')); REACH = P['meta']['reach']
+unit_at, units, place_rows = {}, [], {}
+for b in b_rows:
+    v = P['rows'].get(b['id'])
+    b['named'] = [len(v), sum(x[1] <= REACH for x in v), None if v[0][2] is None else sum(x[2] <= REACH for x in v)] if v else None
+    if (v and v[0][2] is None) == (b['aligned'] is not None) and v: sys.exit(f"{b['id']}: subdistricts and versions disagree")
+    if not v: continue
+    for code, _, _ in v:
+        if code not in unit_at:
+            u = P['units'][code]; unit_at[code] = len(units); units.append([code, u['name'], u['district'], u['at'], [enc(r, 1e5) for r in u['rings']]])
+    place_rows[b['id']] = [[unit_at[c], a, z] for c, a, z in v]
+def reach(keep, i): v = [b['named'] for b in b_rows if b['named'] and keep(b)]; return {'n': len(v), 'all': sum(x[i] == x[0] for x in v)}
+yard['places'] = {'grid': reach(lambda b: b['method'] == 'grid', 1), 'aligned': reach(lambda b: b['method'] == 'grid' and b['aligned'], 2), 'roads': reach(lambda b: b['method'] == 'roads', 1), 'agency': reach(lambda b: b['method'] == 'agency', 1),
+                  'best': {'n': len(place_rows), 'short': sum((b['named'][1] if b['named'][2] is None else b['named'][2]) < b['named'][0] for b in b_rows if b['named'])}, 'reachM': REACH}
 
 if len(rows) != 1817: sys.exit(f'expected 1,817 decrees, found {len(rows)}')
 if len(b_rows) != 238: sys.exit(f'expected 238 drafted lines, found {len(b_rows)}')
@@ -316,7 +339,7 @@ main_doc = {
             {'id': 'master', 'th': 'ทะเบียนวิจัย CityMETER Land Expropriation', 'en': 'CityMETER Land Expropriation research master', 'url': None, 'use': 'รายการฉบับ วันที่ อายุ หน่วยงาน พื้นที่ และเส้นร่าง', 'checked': '2026-12-23'},
             {'id': 'mrta', 'th': 'การรถไฟฟ้าขนส่งมวลชนแห่งประเทศไทย', 'en': 'Mass Rapid Transit Authority of Thailand', 'url': 'https://prd.mrta.co.th/', 'use': 'แนวเขตของ 7 ฉบับที่ รฟม. เผยแพร่เป็นเส้น', 'checked': '2026-12-19'},
             {'id': 'roads', 'th': 'แนวถนนอ้างอิง: กรมทางหลวง กรมทางหลวงชนบท การทางพิเศษฯ กทม. และ OpenStreetMap', 'en': 'Reference roads: DOH, DRR, EXAT, BMA and OpenStreetMap', 'url': 'https://montri-th.github.io/road/', 'use': 'วัดและจัดตำแหน่งแผนที่', 'checked': '2026-12-06'},
-            {'id': 'provinces', 'th': 'OpenGISData-Thailand (CC BY 4.0)', 'en': 'OpenGISData-Thailand (CC BY 4.0)', 'url': 'https://github.com/chingchai/OpenGISData-Thailand', 'use': 'กรอบจังหวัด', 'checked': '2026-10-22'},
+            {'id': 'provinces', 'th': 'OpenGISData-Thailand (CC BY 4.0)', 'en': 'OpenGISData-Thailand (CC BY 4.0)', 'url': 'https://github.com/chingchai/OpenGISData-Thailand', 'use': 'กรอบจังหวัด แขวง และตำบล', 'checked': P['meta']['read']},
         ],
     },
     'agencies': [{'id': a, 'th': b, 'en': c} for a, b, c in AGENCY], 'kinds': [{'id': a, 'th': b, 'en': c} for a, b, c in KIND],
@@ -325,10 +348,12 @@ main_doc = {
 def dump(path, obj): (OUT / path).write_text(json.dumps(obj, ensure_ascii=False, separators=(',', ':')) + '\n', 'utf-8')
 dump('landexpropriation.json', main_doc)
 dump('boundaries.json', {'meta': {'schema': 'citymeter-landexpropriation-lines/1', 'precision': 6, 'packs': len(blobs), 'sheet': ['page', 'pack', 'offset', 'length', 'width', 'height', 'mPerPx', 'corners', 'alignedCorners', 'evidence', 'readM', 'eastM', 'northM']}, 'rows': b_rows})
+dump('places.json', {'meta': {'schema': 'citymeter-landexpropriation-places/1', 'precision': 5, 'unit': ['code', 'name', 'district', 'label', 'rings'], 'row': ['unit', 'draftM', 'alignedM'], 'reachM': REACH,
+                              'source': P['meta']['source'], 'url': P['meta']['url'], 'license': P['meta']['license'], 'credit': P['meta']['credit'], 'sha256': P['meta']['sha256'], 'read': P['meta']['read']}, 'units': units, 'rows': place_rows})
 dump('checks.json', {'meta': {'schema': 'citymeter-landexpropriation-checks/1', 'cols': ['lng', 'lat', 'lngOnDraft', 'latOnDraft', 'held', 'metres', 'what']}, 'rows': checks})
 
 report = {
-    'schema': 'citymeter-build-report/1', 'inputs': [{'file': p.name, 'bytes': p.stat().st_size, 'sha256': sha(p)} for p in (SRC / 'research-master.xlsx', SRC / 'drafts.json', SRC / 'yardstick.json')]
+    'schema': 'citymeter-build-report/1', 'inputs': [{'file': p.name, 'bytes': p.stat().st_size, 'sha256': sha(p)} for p in (SRC / 'research-master.xlsx', SRC / 'drafts.json', SRC / 'yardstick.json', SRC / 'places.json')]
     + [{'file': 'maps/', 'files': len(files), 'bytes': sum(where[k][2] for k in where), 'sha256': hashlib.sha256(b''.join(blobs)).hexdigest()}],
     'rows': {n: len(v) for n, v in T.items()}, 'counts': main_doc['meta']['counts'],
     'methods': dict(collections.Counter(b['method'] for b in b_rows)), 'kinds': dict(collections.Counter(r[8] for r in rows)), 'agencies': {str(k): v for k, v in collections.Counter(r[7] for r in rows).items()},

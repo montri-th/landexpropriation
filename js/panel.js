@@ -2,8 +2,8 @@
  * Reading panel views as HTML strings. Pure: no DOM access, no map.
  *
  * Every control carries data-action (and data-id); js/app.js binds one delegated click handler. Actions: decree ·
- * province · kind · term · back · prev · next · version · sheet · toggle-map · toggle-roads · open-chart · open-table ·
- * clear-filter.
+ * province · kind · term · method · back · prev · next · version · sheet · toggle-map · toggle-roads · toggle-places ·
+ * open-chart · open-table · clear-filter.
  *
  * Copy: short, Thai first, in words a non-technical reader uses. A survey zone (เขตสำรวจ) is never called the land that was
  * expropriated, a drafted line is never called the legal boundary, and a term that has run out is a date, not a status.
@@ -11,7 +11,7 @@
  */
 import {L, esc, num, dateText, provinceName, metresText, methodName, termName, termSentence, TERM_TONE, kindSwatch, nameHtml, link, plural} from './words.js';
 import {readColor} from './scales.js';
-import {daysBetween, heading, versionOf, LOOK_M} from './model.js';
+import {daysBetween, heading, versionOf, reachOf, distanceOf, LOOK_M, REACH_M} from './model.js';
 
 const readChip = m => { const c = readColor(m); return c ? `<i class="read-chip" style="background:${c.fill}" aria-hidden="true"></i>` : '<i class="read-chip is-none" aria-hidden="true"></i>'; };
 export const termPill = d => `<span class="status-pill tone-${TERM_TONE[d.term]}">${esc(termName(d.term))}</span>`;
@@ -22,9 +22,13 @@ export const pdfHref = (d, line) => (d.pdf ? `${d.pdf}${line?.sheets?.[0]?.page 
 
 /* ---------- overview ---------- */
 
-function firstFinding({finding, total, today, filtered, place}) {
+function firstFinding({finding, total, today, filtered, place, short}) {
   if (!total) return `<section class="aha"><h2>${esc(L('ค้นไม่พบเอกสารตามเงื่อนไขนี้ในชุดข้อมูลที่ตรวจได้', 'No document in this data matches the filter'))}</h2>
     <div class="aha-actions"><button type="button" class="btn" data-action="clear-filter" data-id="all">${L('ล้างตัวกรอง', 'Clear the filter')}</button></div></section>`;
+  // The reader asked for the lines that fall short: that is the finding of this view, not the terms.
+  if (short.only) return `<section class="aha"><p class="eyebrow">${L('ในมุมมองนี้', 'IN THIS VIEW')}</p>
+    <h2><span class="aha-number data-number">${num(short.count)}</span><span class="aha-headline">${esc(L(`พ.ร.ฎ. ที่เส้นยังไปไม่ถึงแขวงหรือตำบลที่ระบุครบ`, `${plural(short.count, 'decree', 'decrees')} whose line misses a subdistrict it names`))}</span></h2>
+    <p class="aha-copy">${esc(L('เส้นอาจลอกมาไม่ครบหรือวางผิดที่ เปิดทีละฉบับเพื่อดูกรอบที่ขาด', 'The line may be traced only in part, or placed elsewhere. Open one to see the frames it misses.'))}</p></section>`;
   const where = place ? L(`ใน${place}`, `in ${place}`) : filtered ? L('ในตัวกรองนี้', 'in this filter') : '';
   if (!finding.count) return `<section class="aha"><p class="eyebrow">${L('ในมุมมองนี้', 'IN THIS VIEW')}</p>
     <h2><span class="aha-number data-number">${num(total)}</span><span class="aha-headline">${esc(L(`พ.ร.ฎ. ที่พบ${where}`, `${plural(total, 'decree', 'decrees')} found ${where}`))}</span></h2>
@@ -47,13 +51,21 @@ function dueSection({finding, today}) {
     ${finding.count > rows.length ? `<button type="button" class="btn quiet" data-action="term" data-id="within">${esc(L(`ดูเฉพาะ ${num(finding.count)} ฉบับที่ยังไม่ครบอายุ`, `Show only the ${num(finding.count)} within their term`))}</button>` : ''}</section>`;
 }
 
-function checkSection({yard, far}) {
+/** The lines that miss a subdistrict their decree names, when the reader asked for them. */
+const shortSection = ({short}) => (short.only && short.count ? `<section class="panel-section" aria-labelledby="short-title"><div class="section-heading"><h3 id="short-title">${L('เส้นที่ยังไม่ครบ', 'Lines that fall short')}</h3><span class="hint">${L('ถึงแล้ว / ที่ระบุ', 'reached / named')}</span></div>
+  <ol class="decree-list">${short.list.map(({d, line, named, reached}) => decreeRow(d, line, {sub: d.provinces.map(provinceName).join(' · '), value: `<b class="data-number">${num(reached)}/${num(named)}</b>`})).join('')}</ol></section>` : '');
+
+function checkSection({yard, far, short}) {
   const g = yard.grid, a = yard.aligned;
   const rows = [['grid', g.median, g.over100, g.read], ['aligned', a.median, a.over100, a.tested], ['roads', yard.points.median, yard.points.over100, yard.points.read], ['agency', yard.agency.median, yard.agency.over100, yard.agency.read]];
   return `<section class="panel-section" aria-labelledby="check-title"><div class="section-heading"><h3 id="check-title">${L('เส้นร่างวางตรงแค่ไหน', 'How well the drafts are placed')}</h3><span class="hint">${L(`ค่ากลาง · เกิน ${LOOK_M} ม.`, `median · over ${LOOK_M} m`)}</span></div>
     <ul class="method-list">${rows.map(([k, m, over, n]) => `<li>${readChip(m)}<span>${esc(methodName(k))}</span><b class="data-number">${esc(metresText(m))}</b><b class="data-number is-second">${num(Math.round((over / n) * 100))}%</b></li>`).join('')}</ul>
     <p class="subtle">${esc(L(`แผนที่ที่วางด้วยตารางพิกัดที่พิมพ์ห่างถนนเกิน ${LOOK_M} ม. ${num(g.over100)} จาก ${num(g.read)} แผ่น เมื่อจัดทั้งแผ่นตามถนนแล้ว ${num(a.tested)} แผ่นที่ทดสอบไม่เกิน ${LOOK_M} ม.`, `${num(g.over100)} of ${num(g.read)} sheets placed by their printed grid sit over ${LOOK_M} m from the roads. After aligning the whole sheet to the roads, none of the ${num(a.tested)} sheets tested does.`))}</p>
     <button type="button" class="btn quiet" data-action="open-chart" data-id="method">${L('เทียบวิธีวางเส้นทุกแผ่น', 'Compare every sheet')}</button>
+    ${short.checked && !short.only ? `<h4 class="subhead">${L('เส้นครอบคลุมพื้นที่ที่ พ.ร.ฎ. ระบุแค่ไหน', 'Do the lines cover the places named')}</h4>
+    <div class="cover-track" role="img" aria-label="${esc(L(`ไปถึงทุกแห่ง ${num(short.checked - short.count)} จาก ${num(short.checked)} ฉบับ`, `${num(short.checked - short.count)} of ${num(short.checked)} reach every place`))}"><i style="width:${(((short.checked - short.count) / short.checked) * 100).toFixed(1)}%"></i></div>
+    <p class="subtle">${esc(L(`ไปถึงแขวงหรือตำบลที่ระบุครบ ${num(short.checked - short.count)} จาก ${num(short.checked)} ฉบับที่ตรวจได้`, `${num(short.checked - short.count)} of ${num(short.checked)} lines that can be checked reach every subdistrict their decree names`))}</p>
+    ${short.count ? `<button type="button" class="btn quiet" data-action="method" data-id="short">${esc(L(`ดู ${num(short.count)} ฉบับที่เส้นยังไม่ครบ`, `See the ${num(short.count)} that fall short`))}</button>` : ''}` : ''}
     ${far.length ? `<h4 class="subhead">${L('เส้นที่ควรตรวจก่อน', 'Look at these first')}</h4><ol class="decree-list">${far.slice(0, 5).map(({d, line}) => decreeRow(d, line, {sub: d.provinces.map(provinceName).join(' · '), chip: readChip(line.off), value: `<b class="data-number">${esc(metresText(line.off))}</b>`})).join('')}</ol>
     <button type="button" class="btn quiet" data-action="open-table" data-id="far">${L('เรียงทุกเส้นตามระยะห่าง', 'Every line by distance')}</button>` : ''}</section>`;
 }
@@ -78,10 +90,10 @@ export function sourcesHtml(meta) {
 }
 export const limitsHtml = () => `<p class="limits">${esc(L('เส้นบนแผนที่ถอดจากภาพแผนที่ท้าย พ.ร.ฎ. เพื่อให้ตรวจ ไม่ใช่แนวเขตตามกฎหมาย และเขตสำรวจไม่ใช่ที่ดินที่ถูกเวนคืนจริง ให้ยืนยันกับหน่วยงานก่อนตัดสินใจเรื่องที่ดิน', 'Lines were read from the maps annexed to the decrees, for checking. They are not the legal boundary, and a survey zone is not the land actually taken. Confirm with the agency before deciding about land.'))}</p>`;
 
-/** m: {finding, total, drawn, today, filtered, place, yard, far, kinds, kindCounts, selectedKind, provinces, selectedProvince, meta} */
+/** m: {finding, total, drawn, today, filtered, place, yard, far, short: {only, checked, count, list}, kinds, kindCounts, selectedKind, provinces, selectedProvince, meta} */
 export function renderOverview(m) {
   if (!m.total) return firstFinding(m);
-  return firstFinding(m) + dueSection(m) + checkSection(m) + coverageSection(m) + kindSection(m) + provinceSection(m) + limitsHtml() + sourcesHtml(m.meta);
+  return firstFinding(m) + shortSection(m) + dueSection(m) + checkSection(m) + coverageSection(m) + kindSection(m) + provinceSection(m) + limitsHtml() + sourcesHtml(m.meta);
 }
 
 /* ---------- one decree ---------- */
@@ -105,7 +117,20 @@ export function readingSentence(sheet, aligned = false) {
     : L(`แผนที่เลื่อนไปทาง${h.th} ${m} จากถนนจริง`, `The map sits ${m} ${h.en} of today’s roads`);
 }
 
-function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetIndex}) {
+/** What a decree calls its smallest areas: แขวง in Bangkok, ตำบล elsewhere. */
+const unitWord = provinces => (provinces.every(p => p === 'BKK') ? 'แขวง' : provinces.includes('BKK') ? 'แขวงและตำบล' : 'ตำบล');
+/** The subdistricts the decree names: one mark each, filled when the line reaches it, and the missed ones by name. */
+function reachHtml(d, line, v, {places, placesOn}) {
+  const r = reachOf(line, v);
+  if (!r) return '';
+  const far = (places || []).filter(p => distanceOf(p, v) > REACH_M).sort((a, b) => distanceOf(b, v) - distanceOf(a, v));
+  return `<div class="reach"><div class="section-heading"><h4 class="subhead">${esc(L(`${unitWord(d.provinces)}ที่ พ.ร.ฎ. ระบุ`, 'Subdistricts the decree names'))}</h4><span class="hint">${esc(L('เส้นไปถึง', 'reached by the line'))} <b class="data-number">${num(r.reached)}/${num(r.named)}</b></span></div>
+    <span class="reach-marks" aria-hidden="true">${Array.from({length: r.named}, (_, i) => `<i${i < r.reached ? '' : ' class="is-missed"'}></i>`).join('')}</span>
+    ${r.reached < r.named ? `<p>${esc(L('เส้นยังไม่ถึง', 'Not reached:'))} ${far.length ? nameHtml(far.map(p => p.name).join(' · '), 'strong') : esc(L(`${num(r.named - r.reached)} แห่ง`, num(r.named - r.reached)))}</p>` : ''}
+    <button type="button" class="btn quiet" data-action="toggle-places" aria-pressed="${Boolean(placesOn)}">${placesOn ? L('ซ่อนกรอบบนแผนที่', 'Hide their frames') : L('ดูกรอบบนแผนที่', 'Show their frames on the map')}</button></div>`;
+}
+
+function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetIndex, places, placesOn}) {
   const v = versionOf(line, version), multi = line.sheets.length > 1, reads = line.sheets.filter(s => Number.isFinite(s.read));
   const worst = reads.length ? reads.reduce((a, b) => (b.read > a.read ? b : a)) : null;
   const head = multi
@@ -121,12 +146,14 @@ function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetInd
   return `<section class="check-card" aria-labelledby="check-card-title"><div class="check-head">${readChip(line.off)}<div><h3 id="check-card-title">${L('ตรวจเส้นกับแผนที่ต้นฉบับ', 'Check the line against the printed map')}</h3><p>${esc(head)}</p></div></div>
     ${line.aligned ? `<div class="series-switch" role="group" aria-label="${esc(L('เลือกเส้นที่แสดง', 'Choose the line shown'))}"><button type="button" class="series-button" data-action="version" data-id="aligned" aria-pressed="${v === 'aligned'}">${L('จัดตามถนนแล้ว', 'Aligned to roads')}</button><button type="button" class="series-button" data-action="version" data-id="draft" aria-pressed="${v === 'draft'}">${L('ร่างเดิม', 'As drafted')}</button></div>
       <p class="hint">${esc(v === 'aligned' ? L('เส้นประคือร่างเดิม ทั้งแผ่นถูกเลื่อนให้ถนนที่พิมพ์ตรงกับถนนจริง รูปเส้นไม่ถูกวาดใหม่', 'The dashed line is the draft. The whole sheet was moved so its printed roads meet today’s; the line was not redrawn.') : L('เส้นประคือตำแหน่งหลังจัดตามถนน', 'The dashed line is where it lies after aligning to the roads'))}</p>` : ''}
+    ${line.note ? `<p class="subtle">${esc(L(line.note[0], line.note[1]))}</p>` : ''}
+    ${reachHtml(d, line, v, {places, placesOn})}
     <label class="opacity"><span>${L('ความเข้มของแผนที่ต้นฉบับ', 'Printed map strength')}</span><input type="range" id="map-opacity" min="0" max="100" step="5" value="${Math.round(opacity * 100)}"${mapOn ? '' : ' disabled'}></label>
     <dl class="facts">${facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl>
     ${multi ? `<details class="sheet-fold" open><summary>${esc(L(`ทีละแผ่น (${num(line.sheets.length)})`, `Sheet by sheet (${num(line.sheets.length)})`))}</summary><ol class="sheet-list">${line.sheets.map(s => `<li><button type="button" class="sheet-row" data-action="sheet" data-id="${s.index}" aria-pressed="${sheetIndex === s.index}">${readChip(s.read)}<span>${esc(L(`หน้า ${s.page}`, `Page ${s.page}`))}</span><b class="data-number">${Number.isFinite(s.read) ? esc(metresText(s.read)) : esc(L('วัดไม่ได้', 'not readable'))}</b></button></li>`).join('')}</ol></details>` : ''}</section>`;
 }
 
-/** m: {line, today, kinds, agencies, review, version, mapOn, roadsOn, opacity, checks, position, count, sheetIndex, sort} */
+/** m: {line, today, kinds, agencies, review, version, mapOn, roadsOn, opacity, checks, places, placesOn, position, count, sheetIndex} */
 export function renderDecree(d, m) {
   const {line, today, kinds, agencies, review} = m;
   const facts = [];

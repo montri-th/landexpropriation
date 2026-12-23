@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync, statSync} from 'node:fs';
-import {decodeDecrees, decodeLines, pathsOf, boundsOfPaths, termFinding, metres} from '../js/model.js';
+import {decodeDecrees, decodeLines, decodePlaces, pathsOf, boundsOfPaths, termFinding, metres, reachOf, fallsShort, REACH_M} from '../js/model.js';
 
 const at = f => new URL(`../${f}`, import.meta.url);
 const json = f => JSON.parse(readFileSync(at(f), 'utf8'));
@@ -111,4 +111,34 @@ test('check points belong to drawn decrees', () => {
 test('no private link, path or tool name in what is published', () => {
   const bad = /docs\.google\.com|drive\.google\.com|googleusercontent|chatgpt|openai|\/home\/|\/mnt\/|\/Users\//i;
   for (const f of ['data/landexpropriation.json', 'data/checks.json', 'data/build-report.json', 'data/trend/expropriation-decrees.json', 'index.html', 'README.md', 'AGENTS.md', 'DATA_METHOD.md', 'PRODUCT_STATEMENT.md', 'design-intent.json', 'handoff/product-brief.json']) assert.doesNotMatch(readFileSync(at(f), 'utf8'), bad, f);
+});
+
+test('named subdistricts: every list belongs to a drawn decree, its counts agree with the line, the two versions agree', () => {
+  const places = json('data/places.json');
+  assert.equal(places.meta.reachM, REACH_M);
+  assert.equal(places.meta.license, 'CC BY 4.0');
+  const byId = new Map(lines.map(l => [l.id, l]));
+  assert.equal(Object.keys(places.rows).length, lines.filter(l => l.named).length);
+  for (const [id, row] of Object.entries(places.rows)) {
+    const line = byId.get(id), list = decodePlaces(places, id);
+    assert.ok(line, id);
+    assert.equal(new Set(row.map(r => r[0])).size, row.length, `${id}: a subdistrict listed twice`);
+    assert.deepEqual(line.named, [row.length, row.filter(r => r[1] <= REACH_M).length, line.aligned ? row.filter(r => r[2] <= REACH_M).length : null], id);
+    for (const p of list) {
+      assert.match(p.code, /^\d{6}$/);
+      assert.ok(p.name && inside(p.at), `${id} ${p.name}`);
+      assert.ok(p.rings.length && p.rings.every(r => r.length >= 4 && r.every(inside)), `${id} ${p.name}: frame`);
+    }
+  }
+  const y = data.meta.yardstick.places, short = lines.filter(l => fallsShort(l));
+  assert.deepEqual([y.best.n, y.best.short], [170, short.length]);
+  assert.equal(short.length, 20);
+});
+
+test('the map whose printed latitudes are wrong: 19.5 km between its two places, and only the corrected one reaches its subdistrict', () => {
+  const line = lines.find(l => l.id === 'EXD-TH-0354');
+  assert.ok(line.note?.[0].includes('ลิปดา') && line.note[1].includes('minutes'));
+  const d = metres(line.at, line.at2);
+  assert.ok(d > 19000 && d < 20000, String(d));
+  assert.deepEqual([reachOf(line, 'draft').reached, reachOf(line, 'aligned').reached, reachOf(line).named], [0, 1, 1]);
 });

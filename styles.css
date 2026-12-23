@@ -435,6 +435,8 @@ td small { display: block; color: var(--text-metadata); font-size: 12px; margin-
 .legend-types span, .legend-marks span { font-size: 12px; }
 .legend-line { width: 22px; height: 4px; border-radius: 2px; background: var(--kind-color); box-shadow: 0 0 0 1px var(--map-marker-halo); }
 .legend-dash { width: 22px; height: 0; border-top: 2px dashed var(--map-marker-stroke); }
+.legend-frame { width: 16px; height: 12px; border: 2px solid var(--series-5-ink); border-radius: 2px; }
+.legend-frame.is-missed { border-style: dashed; background: color-mix(in srgb, var(--series-5-ink) 12%, transparent); }
 .legend-ink { width: 14px; height: 14px; border: 2px solid var(--map-marker-stroke); border-radius: 2px; opacity: .8; }
 .legend-road { width: 22px; height: 3px; border-radius: 2px; background: var(--map-active-layer); }
 .legend-point { width: 10px; height: 10px; border-radius: 50%; background: var(--map-marker-halo); border: 2px solid var(--map-marker-stroke); }
@@ -499,3 +501,13 @@ td.nowrap { white-space: nowrap; }
   .map-legend .legend-marks { display: flex; gap: 4px 10px; }
   .bar-row { grid-template-columns: 22px minmax(80px, 130px) minmax(0, 1fr) 74px; }
 }
+
+/* the subdistricts a decree names: one mark each, filled when the line reaches it */
+.reach { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border-default); }
+.reach .section-heading { margin: 0; }
+.reach .subhead { margin: 0; }
+.reach p { margin: 0; font-size: 13px; line-height: 1.6; }
+.reach .btn { justify-self: start; }
+.reach-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.reach-marks i { width: 16px; height: 12px; border: 2px solid var(--series-5-ink); border-radius: 2px; background: var(--series-5-ink); }
+.reach-marks i.is-missed { background: transparent; border-style: dashed; }
