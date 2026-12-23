@@ -12,14 +12,17 @@
  * reachable on a phone while the sheet is closed) and the numbers in the panel.
  *
  * Two versions of a line: `draft` as it was first placed, `aligned` after the whole sheet was moved onto today's roads
- * (78 decrees). state.version applies to every decree; a decree with one version always shows that one.
+ * (79 decrees). state.version applies to every decree; a decree with one version always shows that one.
  *
  * Dates: the term of a decree is computed on the reader's day in Thailand (model.js termOf), never stored.
- * URL state (own names inside): q, kind, agency, province, term, method, line, sort, decree, view, view3d — written in
+ * A second check needs no road: the subdistricts the decree names (data/places.json, read when the first decree with a
+ * line opens). The panel says how many the line reaches; their frames come onto the map when asked for.
+ *
+ * URL state (own names inside): q, kind, agency, province, term, method, line, sort, places, decree, view, view3d — in
  * the shared grammar d · at · e · f.* · view · v3d by citymeter-shell (js/shell/url.js).
  */
 import {registerDataNames} from './lang.js';
-import {decodeDecrees, decodeLines, todayInBangkok, searchText, filterDecrees, termFinding, farthest, byProvince, sortDecrees, SORTS, METHODS, TERMS, provinceByCode, PROVINCE_LIST,
+import {decodeDecrees, decodeLines, decodePlaces, distanceOf, reachOf, fallsShort, REACH_M, todayInBangkok, searchText, filterDecrees, termFinding, farthest, byProvince, sortDecrees, SORTS, METHODS, TERMS, provinceByCode, PROVINCE_LIST,
   versionOf, shapeOf, pointOf, pathsOf, geometriesOf, boundsOfPaths, mergeBounds, daysBetween} from './model.js';
 import {renderOverview, renderDecree, renderFilterChips, termPill, pdfHref} from './panel.js';
 import {methodHtml, dueHtml, provinceHtml, yearHtml} from './charts.js';
@@ -27,7 +30,7 @@ import {L, EN, esc, num, dateText, provinceName, metresText, methodName, termNam
 import {readColor, FAMILIES, READ_MIN, READ_MAX} from './scales.js';
 import {loadMapLibrary, loadThree} from './vendors.js';
 import {installStationPins} from './pins.js';
-import {installLines, installRoadsNow, installCheckPoints, installAreaLabels, ROADS_NOW} from './map-layers.js';
+import {installLines, installRoadsNow, installPlaceFrames, installCheckPoints, installAreaLabels, ROADS_NOW} from './map-layers.js';
 import {installGazetteOverlay, cornersFor, MAX_SHEETS} from './gazette-overlay.js';
 import {installProvinceLayers, provinceBounds} from './provinces.js';
 import {buildMapStyle, basemapPalette, TILEJSON_URL, MASSING_BEFORE} from './map-style.js';
@@ -55,10 +58,10 @@ const state = {
   data: null, decrees: [], lines: [], byId: new Map(), agencies: new Map(), kinds: new Map(), texts: [], today: '',
   scope: [], drawn: [], order: [], drawnIds: new Set(),
   panel: {mode: 'overview', id: ''}, version: 'aligned', mapOn: true, roadsOn: true, opacity: 0.8, sheetIndex: -1,
-  view: 'method', sort: 'date', page: 0, yearChip: '', trend: null, trendTask: null, checks: null, checksTask: null,
+  view: 'method', sort: 'date', page: 0, yearChip: '', trend: null, trendTask: null, checks: null, checksTask: null, places: null, placesTask: null, placesOn: false,
   map: null, loaded: false, mapTheme: '', initialCameraDone: false, tileTemplate: '', lastPreset: '', view3d: true, cycle: {ids: [], cycle: 0}, hoverIds: [],
-  pins: null, linesLayer: null, roadsNow: null, checkPoints: null, overlay: null, overlayState: {loading: 0, shown: 0, failed: 0}, provinceLayers: null, provinceLabels: null, massing: null, scene: null, THREE: null,
-  provinces: null, ready: false,
+  pins: null, linesLayer: null, roadsNow: null, frames: null, checkPoints: null, overlay: null, overlayState: {loading: 0, shown: 0, failed: 0}, provinceLayers: null, provinceLabels: null, massing: null, scene: null, THREE: null,
+  provinces: null, placeCache: {}, ready: false,
 };
 
 /* ---------- helpers ---------- */
@@ -69,6 +72,13 @@ const cssVar = (name, fallback) => getComputedStyle(document.documentElement).ge
 const lineOf = d => (d && d.line != null ? state.lines[d.line] : null);
 const current = () => (state.panel.mode === 'decree' ? state.byId.get(state.panel.id) || null : null);
 const currentLine = () => lineOf(current());
+/** The subdistricts the open decree names, with whether the line on view reaches each; empty until data/places.json is read. */
+const currentPlaces = () => {
+  const line = currentLine();
+  if (!line?.named || !state.places) return [];
+  const v = versionOf(line, state.version);
+  return (state.placeCache[line.id] ??= decodePlaces(state.places, line.id)).map(p => ({...p, missed: distanceOf(p, v) > REACH_M}));
+};
 const kindColor = id => cssVar(`--${kindToken(id)}-fill`, '#8AA4AA');
 const sheetOpen = () => mobilePortrait() && $('panel').classList.contains('is-open');
 const checking = () => Boolean(currentLine()) && state.mapOn;
@@ -78,7 +88,7 @@ const cameraPreset = () => presetFor({view3d: state.view3d, mode: state.panel.mo
 /* ---------- address (citymeter-shell, js/shell/url.js) ---------- */
 const nav = createNavigator(createCodec({
   dataset: 'landexpropriation', levels: ['P'], place: {province: 'province'}, items: {decree: 'decree'},
-  filters: ['q', 'kind', 'agency', 'term', 'method', 'line', 'sort'], rename: {view: 'view', view3d: 'v3d'},
+  filters: ['q', 'kind', 'agency', 'term', 'method', 'line', 'sort', 'places'], rename: {view: 'view', view3d: 'v3d'},
 }), {onPop: restoreFromHistory});
 
 function saveURL() {
@@ -88,6 +98,7 @@ function saveURL() {
   if (state.panel.mode === 'decree') p.set('decree', state.panel.id);
   if (state.version === 'draft') p.set('line', 'draft');
   if (state.sort !== 'date') p.set('sort', state.sort);
+  if (state.placesOn && currentLine()?.named) p.set('places', '1');
   if (state.view !== 'method') p.set('view', state.view);
   if (!state.view3d) p.set('view3d', '0');
   nav.commit(p);
@@ -139,7 +150,7 @@ function update({fit = false} = {}) {
   saveURL();
   announce(L(`พบ ${num(state.scope.length)} ฉบับ มีเส้นบนแผนที่ ${num(state.drawn.length)}`, `${num(state.scope.length)} decrees, ${num(state.drawn.length)} with a line on the map`));
 }
-const methodLabel = v => (v === 'any' ? L('มีเส้นบนแผนที่', 'With a line') : v === 'none' ? L('ยังไม่มีเส้น', 'No line yet') : methodName(v));
+const methodLabel = v => (v === 'any' ? L('มีเส้นบนแผนที่', 'With a line') : v === 'none' ? L('ยังไม่มีเส้น', 'No line yet') : v === 'short' ? L('เส้นไม่ถึงแขวงหรือตำบลที่ระบุครบ', 'Misses a subdistrict it names') : methodName(v));
 
 function selectDecree(id, {fit = true} = {}) {
   if (!state.byId.has(id)) return;
@@ -181,6 +192,8 @@ function onAction(event) {
   if (action === 'decree') { selectDecree(id); openMobilePanel(); return; }
   if (action === 'province') { $('province').value = id; state.panel = {mode: 'overview', id: ''}; update({fit: true}); $('panel').scrollTop = 0; return; }
   if (action === 'kind') { $('kind').value = $('kind').value === id ? '' : id; update({fit: true}); return; }
+  // The lines that fall short open with the frames on, so what is missing is seen at once.
+  if (action === 'method') { $('method').value = id; if (id === 'short') state.placesOn = true; state.panel = {mode: 'overview', id: ''}; update({fit: true}); $('panel').scrollTop = 0; return; }
   if (action === 'term') { $('term').value = id; state.sort = 'due'; $('sort').value = 'due'; update({fit: true}); $('panel').scrollTop = 0; return; }
   if (action === 'clear-filter') { if (id === 'all') resetFilters(); else { $(id).value = ''; update({fit: true}); } return; }
   if (action === 'back') { closeDecree(); return; }
@@ -189,6 +202,7 @@ function onAction(event) {
   if (action === 'version') { setVersion(id); return; }
   if (action === 'sheet') { openSheet(Number(id)); return; }
   if (action === 'toggle-map') { state.mapOn = !state.mapOn; refreshCheck(); return; }
+  if (action === 'toggle-places') { state.placesOn = !state.placesOn; refreshCheck(); fitMap(); document.querySelector('[data-action="toggle-places"]')?.focus({preventScroll: true}); return; }
   if (action === 'toggle-roads') { state.roadsOn = !state.roadsOn; refreshCheck(); return; }
   if (action === 'open-chart') { state.view = VIEWS.includes(id) ? id : 'method'; closeMobilePanel(); saveURL(); if ($('insight-content').hidden) openInsights(true); else drawChart(); return; }
   if (action === 'open-table') { state.sort = SORTS.includes(id) ? id : state.sort; $('sort').value = state.sort; closeMobilePanel(); update(); openTable(); return; }
@@ -227,14 +241,19 @@ function overviewModel() {
     kindCounts.set(d.kind, e);
   }
   return {finding: termFinding(state.scope), total: state.scope.length, drawn: state.drawn.length, today: state.today, filtered: FIELDS.some(k => f[k]), place: f.province ? provinceName(f.province) : '',
-    yard: state.data.meta.yardstick, far: farthest(state.scope, lineOf), kinds: state.kinds, kindCounts, selectedKind: f.kind, provinces: byProvince(state.scope), selectedProvince: f.province, meta: state.data.meta};
+    yard: state.data.meta.yardstick, far: farthest(state.scope, lineOf), short: shortModel(f.method === 'short'), kinds: state.kinds, kindCounts, selectedKind: f.kind, provinces: byProvince(state.scope), selectedProvince: f.province, meta: state.data.meta};
+}
+/** Drawn decrees whose line can be compared with the subdistricts named, and those that miss one, the largest gap first. */
+function shortModel(only) {
+  const checked = state.drawn.filter(d => reachOf(lineOf(d))), list = checked.filter(d => fallsShort(lineOf(d))).map(d => ({d, line: lineOf(d), ...reachOf(lineOf(d))}));
+  return {only, checked: checked.length, count: list.length, list: list.sort((a, b) => (b.named - b.reached) - (a.named - a.reached) || a.reached / a.named - b.reached / b.named)};
 }
 function renderPanel() {
   const d = current(), line = lineOf(d);
   if (d) {
     const position = state.order.findIndex(x => x.id === d.id);
     $('panel-view').innerHTML = renderDecree(d, {line, today: state.today, kinds: state.kinds, agencies: state.agencies, review: state.data.review[d.id], version: state.version, mapOn: state.mapOn, roadsOn: state.roadsOn,
-      opacity: state.opacity, checks: state.checks?.[d.id], position: Math.max(0, position), count: position >= 0 ? state.order.length : 0, sheetIndex: state.sheetIndex});
+      opacity: state.opacity, checks: state.checks?.[d.id], places: currentPlaces(), placesOn: state.placesOn, position: Math.max(0, position), count: position >= 0 ? state.order.length : 0, sheetIndex: state.sheetIndex});
     const range = $('map-opacity');
     if (range) range.oninput = () => { state.opacity = Number(range.value) / 100; state.overlay?.setOpacity(state.opacity); };
   } else $('panel-view').innerHTML = renderOverview(overviewModel());
@@ -275,12 +294,14 @@ function renderModeBar() {
 function renderLegend() {
   const line = currentLine(), el = $('map-legend');
   if (line) {
-    const twin = Boolean(line.aligned), v = versionOf(line, state.version), pts = (state.checks?.[line.id] || []);
+    const twin = Boolean(line.aligned), v = versionOf(line, state.version), pts = (state.checks?.[line.id] || []), frames = state.placesOn ? currentPlaces() : [];
     el.innerHTML = `<div class="legend-block legend-marks">
       <span><i class="legend-line" style="--kind-color:var(--${state.mapOn ? CHECK_TOKEN : `${kindToken(current().kind)}-fill`})" aria-hidden="true"></i>${esc(twin ? (v === 'aligned' ? L('เส้นที่จัดตามถนนแล้ว', 'Line aligned to the roads') : L('เส้นร่างเดิม', 'Line as drafted')) : L('เส้นร่าง', 'Drafted line'))}</span>
       ${twin ? `<span><i class="legend-dash" aria-hidden="true"></i>${esc(v === 'aligned' ? L('ร่างเดิม', 'As drafted') : L('หลังจัดตามถนน', 'After aligning'))}</span>` : ''}
       ${state.mapOn ? `<span><i class="legend-ink" aria-hidden="true"></i>${esc(L('หมึกบนแผนที่ราชกิจจาฯ', 'Ink of the gazette map'))}</span>` : ''}
       ${state.roadsOn ? `<span><i class="legend-road" aria-hidden="true"></i>${esc(L('ถนนปัจจุบัน (OSM)', 'Today’s roads (OSM)'))}</span>` : ''}
+      ${frames.some(p => !p.missed) ? `<span><i class="legend-frame" aria-hidden="true"></i>${esc(L('แขวงหรือตำบลที่ระบุ', 'Subdistrict named'))}</span>` : ''}
+      ${frames.some(p => p.missed) ? `<span><i class="legend-frame is-missed" aria-hidden="true"></i>${esc(L('ระบุ แต่เส้นยังไม่ถึง', 'Named, not reached'))}</span>` : ''}
       ${pts.some(c => c[4]) ? `<span><i class="legend-point is-held" aria-hidden="true"></i>${esc(L('จุดตรวจ', 'Check point'))}</span>` : ''}
       ${pts.some(c => !c[4]) ? `<span><i class="legend-point" aria-hidden="true"></i>${esc(L('จุดที่ใช้วาง', 'Point used to place it'))}</span>` : ''}</div>`;
   } else {
@@ -311,9 +332,12 @@ function drawChart() {
 function loadTrend() {
   state.trendTask ??= fetchJSON('data/trend/expropriation-decrees.json').then(t => { state.trend = t; }, e => { state.trend = 'error'; partial('trend'); console.warn(e); }).then(() => { if (state.view === 'year') drawChart(); });
 }
-/** Check points are read when the first decree with a line opens. */
+/** Check points and named subdistricts are read when the first decree with a line opens. */
 function loadChecks() {
-  if (!currentLine() || state.checksTask) return;
+  if (!currentLine()) return;
+  state.placesTask ??= fetchJSON('data/places.json').then(p => { state.places = p; }, e => { partial('data/places.json'); console.warn(e); })
+    .then(() => { if (current()) { renderPanel(); renderLegend(); updateSpatialLayers(); if (state.placesOn) fitMap(); } });
+  if (state.checksTask) return;
   state.checksTask = fetchJSON('data/checks.json').then(c => { state.checks = c.rows; }, e => { state.checks = {}; partial('data/checks.json'); console.warn(e); })
     .then(() => { if (current()) { renderPanel(); renderLegend(); updateSpatialLayers(); } });
 }
@@ -349,14 +373,15 @@ function syncMapChrome() {
 function renderTable() {
   const rows = state.scope, start = state.page * PAGE, page = rows.slice(start, start + PAGE);
   $('result-rows').innerHTML = page.map(d => {
-    const line = lineOf(d), a = state.agencies.get(d.agency), k = state.kinds.get(d.kind), c = readColor(line?.off);
+    const line = lineOf(d), a = state.agencies.get(d.agency), k = state.kinds.get(d.kind), c = readColor(line?.off), r = reachOf(line, state.version);
     return `<tr><td><button type="button" class="row-name" data-action="decree" data-id="${esc(d.id)}">${nameHtml(d.name)}</button></td>
       <td>${kindSwatch(d.kind)} ${esc(L(k.th, k.en))}</td><td>${esc(d.provinces.map(provinceName).join(' · ') || '—')}</td><td>${esc(a ? L(a.th, a.en) : '—')}</td>
       <td class="nowrap">${esc(dateText(d.date))}</td><td class="nowrap">${d.end ? `${esc(dateText(d.end))}<small>${esc(termName(d.term))}</small>` : '—'}</td>
       <td>${line ? esc(methodName(line.method)) : esc(L('ยังไม่มีเส้น', 'No line yet'))}</td>
       <td class="nowrap">${line ? (c ? `<i class="read-chip" style="background:${c.fill}" aria-hidden="true"></i><span class="data-number">${esc(metresText(line.off))}</span>${line.offBy === 'points' ? `<small>${esc(L('จุดตรวจ (RMS)', 'check points (RMS)'))}</small>` : ''}` : esc(L('วัดไม่ได้', 'not readable'))) : '—'}</td>
+      <td class="nowrap">${r ? `<span class="data-number">${num(r.reached)}/${num(r.named)}</span>${r.reached < r.named ? `<small>${esc(L('ยังไม่ครบ', 'falls short'))}</small>` : ''}` : line ? esc(L('ไม่มีรายชื่อ', 'no list')) : '—'}</td>
       <td class="nowrap">${d.pdf ? link(pdfHref(d, line), L('เปิด', 'Open')) : nameHtml(d.cite || '—', 'small')}</td></tr>`;
-  }).join('') || `<tr><td colspan="9">${esc(L('ค้นไม่พบเอกสารตามเงื่อนไขนี้ในชุดข้อมูลที่ตรวจได้', 'No document in this data matches the filter'))}</td></tr>`;
+  }).join('') || `<tr><td colspan="10">${esc(L('ค้นไม่พบเอกสารตามเงื่อนไขนี้ในชุดข้อมูลที่ตรวจได้', 'No document in this data matches the filter'))}</td></tr>`;
   $('page-label').textContent = rows.length ? `${num(start + 1)}–${num(Math.min(start + PAGE, rows.length))} / ${num(rows.length)}` : '0';
   $('prev-page').disabled = state.page === 0;
   $('next-page').disabled = start + PAGE >= rows.length;
@@ -393,7 +418,10 @@ function focusBox() {
     const s = line.sheets[state.sheetIndex];
     if (s) { const c = cornersFor(s, versionOf(line, state.version)); return {box: boundsOfPaths([c]), kind: 'sheet'}; }
     // Both versions stay in the frame, so the shift is seen.
-    return {box: mergeBounds([lineBounds(line, 'draft'), line.aligned ? lineBounds(line, 'aligned') : null]), kind: 'decree'};
+    // (unless they lie so far apart that neither could be read: then the one on view).
+    const frames = state.placesOn ? currentPlaces().map(p => boundsOfPaths(p.rings)) : [], shown = lineBounds(line), other = line.aligned ? lineBounds(line, versionOf(line, state.version) === 'aligned' ? 'draft' : 'aligned') : null;
+    const span = b => Math.max(b[2] - b[0], b[3] - b[1]), both = mergeBounds([shown, other]);
+    return {box: mergeBounds([span(both) > Math.max(0.06, 6 * span(shown)) ? shown : both, ...frames]), kind: 'decree'};
   }
   const d = current();
   if (d && d.provinces.length) { const b = provincesBox(d.provinces); if (b) return {box: b, kind: 'province'}; }
@@ -459,6 +487,7 @@ function updateSpatialLayers() {
   if (line) ids.add(open.index);
   state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor()});
   state.roadsNow?.setVisible(Boolean(line) && state.roadsOn);
+  state.frames?.set(line && state.placesOn ? currentPlaces() : []);
   state.checkPoints?.set(line && state.version === 'draft' || (line && !line.aligned) ? state.checks?.[line.id] : []);
   if (line && state.mapOn) state.overlay?.show({key: line.id, sheets: line.sheets, version: versionOf(line, state.version), opacity: state.opacity, dark: theme() === 'dark'});
   else state.overlay?.hide();
@@ -474,13 +503,14 @@ function updateSpatialLayers() {
   state.pins?.layout();
 }
 function disposeSpatial() {
-  for (const k of ['scene', 'massing', 'overlay', 'checkPoints', 'roadsNow', 'linesLayer', 'provinceLayers']) { try { state[k]?.dispose(); } catch (e) { console.warn('dispose', k, e); } state[k] = null; }
+  for (const k of ['scene', 'massing', 'overlay', 'checkPoints', 'frames', 'roadsNow', 'linesLayer', 'provinceLayers']) { try { state[k]?.dispose(); } catch (e) { console.warn('dispose', k, e); } state[k] = null; }
 }
 function installSpatialLayers() {
   const map = state.map, palette = basemapPalette(theme()), before = MASSING_BEFORE;
   state.loaded = true;
   state.provinceLayers = state.provinces?.features?.length ? installProvinceLayers(map, state.provinces, {fill: false, outlineBefore: before}) : null;
   state.roadsNow = installRoadsNow(map, {beforeId: before});
+  state.frames = installPlaceFrames(map, {beforeId: before});
   state.linesLayer = installLines(map, lineFeatures(), {beforeId: before});
   state.massing = installMassing(map, {
     beforeId: before, colors: {quiet: palette.massingQuiet, focus: palette.massingFocus, ground: palette.ground},
@@ -659,7 +689,7 @@ function fillOptions() {
   add('agency', state.data.agencies.filter(a => agencies.has(a.id)).map(a => [a.id, L(a.th, a.en)]));
   add('province', PROVINCE_LIST.filter(p => codes.has(p.code)).sort((a, b) => (EN ? a.en.localeCompare(b.en) : a.th.localeCompare(b.th, 'th'))).map(p => [p.code, L(p.th, p.en)]));
   add('term', TERMS.map(t => [t, termName(t)]));
-  add('method', ['any', ...METHODS, 'none'].map(m => [m, methodLabel(m)]));
+  add('method', ['any', ...METHODS, ...(state.lines.some(l => fallsShort(l)) ? ['short'] : []), 'none'].map(m => [m, methodLabel(m)]));
 }
 function restoreFromURL() {
   const p = nav.read(), set = (id, v) => { if (v && [...$(id).options].some(o => o.value === v)) $(id).value = v; };
@@ -671,11 +701,12 @@ function restoreFromURL() {
   $('sort').value = state.sort;
   state.version = p.get('line') === 'draft' ? 'draft' : 'aligned';
   state.view3d = p.get('view3d') !== '0';
+  state.placesOn = p.get('places') === '1';
   if (state.byId.has(p.get('decree'))) state.panel = {mode: 'decree', id: p.get('decree')};
 }
 function restoreFromHistory() {
   for (const f of FIELDS) $(f).value = '';
-  Object.assign(state, {view: 'method', sort: 'date', panel: {mode: 'overview', id: ''}, sheetIndex: -1});
+  Object.assign(state, {view: 'method', sort: 'date', panel: {mode: 'overview', id: ''}, sheetIndex: -1, placesOn: false});
   restoreFromURL();
   $('toggle-3d').setAttribute('aria-pressed', String(state.view3d));
   loadChecks();
@@ -733,6 +764,7 @@ const PARTIAL = {
   'data/boundaries.json': ['เส้นเขตสำรวจ', 'แผนที่ไม่มีเส้น รายการและลิงก์ราชกิจจาฯ ยังครบ', 'Survey lines', 'The map has no lines; the list and the gazette links are complete'],
   'data/provinces.geojson': ['กรอบจังหวัด', 'แผนที่ไม่แสดงขอบจังหวัด', 'Province outlines', 'The map shows no province outlines'],
   'data/checks.json': ['จุดตรวจ', 'แผงของแต่ละฉบับไม่แสดงจุดตรวจ', 'Check points', 'A decree’s panel shows no check points'],
+  'data/places.json': ['แขวงและตำบลที่ พ.ร.ฎ. ระบุ', 'แผงของแต่ละฉบับไม่แสดงกรอบและชื่อที่เส้นยังไม่ถึง', 'Subdistricts named', 'A decree’s panel shows no frames and no names of missed places'],
   'trend': ['จำนวนฉบับรายปี', 'กราฟรายปีไม่แสดง ส่วนอื่นยังครบ', 'Decrees by year', 'The yearly chart is missing; the rest is complete'],
   'basemap': ['แผนที่ฐาน', 'ถนน แหล่งน้ำ และอาคารพื้นหลังอาจไม่แสดง ข้อมูลในแผงและตารางยังใช้ได้', 'Basemap', 'Roads, water and background buildings may be missing; the panel and the table still work'],
 };

@@ -1,6 +1,6 @@
 {
  "artifact": "CityMETER Land Expropriation — 3D map of the survey zones set by royal decrees on land to be expropriated, with the gazette's printed maps laid on today's roads",
- "productVersion": "0.1.1",
+ "productVersion": "0.2.0",
  "updatedOn": "2026-12-23",
  "ldsVersion": "0.9.7",
  "release": "v0.9.7-owner.1",
@@ -22,6 +22,7 @@
  "threeD": "a translucent curtain on every survey line; its height says one thing, printed in the legend: tall = the decree is still within its term, low = past its term or term not found. It is a display height that follows the zoom, never a measure",
  "firstAha": "the number of decrees still within their term on the reader's day, the province named most, and the next one to end",
  "checkView": "an open decree lays three things in one picture: the drafted line (thin, no halo, series-1-ink whatever its kind), the gazette's printed ink (paper made transparent, one tone, light on the dark theme), and today's roads in the map's active colour; two switches on the map keep them in reach on a phone",
+ "reachView": "the subdistricts a decree names: one mark each in the panel (filled = the line reaches it), frames on the map when asked for (solid = reached, dashed and lightly filled = not reached), all in series-5-ink, apart from the red line, the blue roads and the dark ink",
  "states": {
   "noLine": "said in words with a link to the gazette",
   "unread": "hatched mark and “วัดไม่ได้”",

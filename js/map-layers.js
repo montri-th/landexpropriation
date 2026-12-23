@@ -7,6 +7,8 @@
  *    chosen of the open decree stays on the ground as a dashed line in the ink colour, so a shift is seen, not told.
  *  - Today's roads over the printed map (only while a printed map is on): the basemap's own OpenStreetMap roads, drawn
  *    again above it in the map's active colour, so the reader compares the two himself.
+ *  - The subdistricts an open decree names, when asked for: a solid frame where the line reaches one, a dashed and lightly
+ *    filled one where it does not, each with its name.
  *  - Check points of an open decree: where the reference says a crossing is, and where it falls on the draft.
  *  - Area labels (province chips) — the generic HTML label host of the family.
  */
@@ -16,6 +18,9 @@ import {L} from './words.js';
 export const LINE_SOURCE = 'survey-lines';
 export const LINE_LAYERS = Object.freeze({fill: 'survey-fill', other: 'survey-other', halo: 'survey-halo', line: 'survey-line', selected: 'survey-selected', hit: 'survey-hit'});
 export const ROADS_NOW = 'roads-now';
+export const FRAME_SOURCE = 'place-frames';
+export const NAME_SOURCE = 'place-names';
+export const FRAME_LAYERS = Object.freeze({fill: 'place-missed-fill', reached: 'place-reached', missed: 'place-missed', label: 'place-name'});
 export const POINT_SOURCE = 'check-points';
 export const POINT_LAYERS = Object.freeze({leader: 'check-leader', ref: 'check-ref'});
 
@@ -108,6 +113,33 @@ export function installRoadsNow(map, {beforeId, sourceId = SOURCE_ID} = {}) {
   return {
     setVisible(on) { if (map.getLayer(ROADS_NOW)) map.setLayoutProperty(ROADS_NOW, 'visibility', on ? 'visible' : 'none'); },
     dispose() { if (map.getLayer(ROADS_NOW)) map.removeLayer(ROADS_NOW); },
+  };
+}
+
+/** The named subdistricts of the open decree. set([{name, rings, at, missed}]) draws them; set([]) takes them away. */
+export function installPlaceFrames(map, {beforeId} = {}) {
+  const none = {type: 'FeatureCollection', features: []}, ink = cssVar('--series-5-ink', '#007047'), halo = cssVar('--map-marker-halo', '#FFFFFF');
+  const font = (map.getStyle()?.layers || []).find(l => l.type === 'symbol' && l.layout?.['text-font'])?.layout['text-font'] || ['Noto Sans Regular'];
+  const frame = (missed, type = 'Polygon') => ['all', ['==', ['geometry-type'], type], ['==', ['get', 'missed'], missed]];
+  // Names have a source of their own: a font file that does not arrive must not take the frames with it.
+  map.addSource(FRAME_SOURCE, {type: 'geojson', data: none, tolerance: 0.2});
+  map.addSource(NAME_SOURCE, {type: 'geojson', data: none});
+  map.addLayer({id: FRAME_LAYERS.fill, type: 'fill', source: FRAME_SOURCE, filter: frame(1), paint: {'fill-color': ink, 'fill-opacity': 0.1, 'fill-antialias': false}}, beforeId);
+  map.addLayer({id: FRAME_LAYERS.reached, type: 'line', source: FRAME_SOURCE, filter: frame(0), layout: {'line-join': 'round'}, paint: {'line-color': ink, 'line-width': 1.6}}, beforeId);
+  map.addLayer({id: FRAME_LAYERS.missed, type: 'line', source: FRAME_SOURCE, filter: frame(1), layout: {'line-join': 'round'}, paint: {'line-color': ink, 'line-width': 2.2, 'line-dasharray': [2.4, 1.8]}}, beforeId);
+  map.addLayer({id: FRAME_LAYERS.label, type: 'symbol', source: NAME_SOURCE, layout: {'text-field': ['get', 'text'], 'text-font': font, 'text-size': 13, 'text-max-width': 9, 'text-padding': 4}, paint: {'text-color': ink, 'text-halo-color': halo, 'text-halo-width': 1.6}});
+  return {
+    set(places) {
+      const features = [], names = [];
+      for (const p of places || []) {
+        const missed = p.missed ? 1 : 0;
+        for (const ring of p.rings) features.push({type: 'Feature', properties: {missed}, geometry: {type: 'Polygon', coordinates: [ring]}});
+        names.push({type: 'Feature', properties: {missed, text: missed ? `${p.name}\n${L('เส้นยังไม่ถึง', 'not reached')}` : p.name}, geometry: {type: 'Point', coordinates: p.at}});
+      }
+      map.getSource(FRAME_SOURCE)?.setData({type: 'FeatureCollection', features});
+      map.getSource(NAME_SOURCE)?.setData({type: 'FeatureCollection', features: names});
+    },
+    dispose() { for (const id of Object.values(FRAME_LAYERS)) if (map.getLayer(id)) map.removeLayer(id); for (const s of [FRAME_SOURCE, NAME_SOURCE]) if (map.getSource(s)) map.removeSource(s); },
   };
 }
 

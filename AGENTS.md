@@ -21,9 +21,11 @@ An open decree lays three things in one picture: the drafted line, the gazette's
 
 ## Map
 
-- Layer order, bottom to top: province frames, printed map, today's roads, survey fill, dashed version, halo, line, hit area, building massing, 3D walls, check points, labels. New layers go through `beforeId`.
+- Layer order, bottom to top: province frames, printed map, today's roads, subdistrict frames, survey fill, dashed version, halo, line, hit area, building massing, 3D walls, check points, labels. New layers go through `beforeId`.
 - Walls say one thing: tall = within its term. Their height follows the zoom and is never a measure. Colour = the kind of project (LDS categorical series), always beside its word.
 - The distance from the roads uses the exact 41-sample LDS `confidence` table, the same HEX on both themes, on a log scale from 10 to 1,000 m. Do not interpolate, invert or fade it.
+- The subdistricts a decree names (`data/places.json`) are drawn only when the reader asks: a solid frame where the line reaches one, a dashed and lightly filled one where it does not, in `series-5-ink`. They sit between today's roads and the survey fill; their names have a source of their own, so a missing font never takes the frames away.
+- A line that misses a named subdistrict is a line to look at, never “wrong”: today's frames are simplified and boundaries change. The rule is `REACH_M` (500 m) in `js/model.js`, the same number the data was built with (`places.json` `meta.reachM`).
 - Texture memory: at most 18 sheets at a time (5 on a phone), and none narrower than 110 px on screen.
 
 ## Family

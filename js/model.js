@@ -11,6 +11,9 @@
  *              null when the sheet holds too few roads to read, never 0. A line placed by crossings has held-out check
  *              points too (`checks`: how many, their RMS, the largest). `off` is the one shown first: the ink reading,
  *              else the check points' RMS; `offBy` says which.
+ *   reach    — how many of the subdistricts the decree names the line reaches (`named`: how many, reached as drafted,
+ *              reached after aligning; null when the data holds no list): a line that misses one is traced only in part
+ *              or placed elsewhere, and this shows it where no road can.
  */
 import {PROVINCE_LIST, provinceByCode} from './provinces-list.js';
 import {decodePolyline} from './polyline.js';
@@ -20,6 +23,8 @@ export const METHODS = Object.freeze(['agency', 'grid', 'roads']);
 export const TERMS = Object.freeze(['within', 'past', 'unknown']);
 /** A reading above this many metres is worth a look before the line is used. */
 export const LOOK_M = 100;
+/** A zone reaches a named subdistrict when it enters its frame or stays within this many metres of it (today's simplified frames). */
+export const REACH_M = 500;
 
 /** Today in Thailand as YYYY-MM-DD (the decree's calendar), whatever the reader's own time zone. */
 export const todayInBangkok = (now = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
@@ -63,6 +68,16 @@ export function decodeLines(raw) {
   });
 }
 
+/** How many of the subdistricts a decree names its line reaches, or null when the data holds no list of them. */
+export const reachOf = (line, version = 'aligned') => (line?.named ? {named: line.named[0], reached: versionOf(line, version) === 'aligned' ? line.named[2] : line.named[1]} : null);
+export const fallsShort = (line, version = 'aligned') => { const r = reachOf(line, version); return Boolean(r) && r.reached < r.named; };
+/** data/places.json → the subdistricts of one decree, each with its frame and the zone's distance from it. */
+export const decodePlaces = (raw, id) => (raw?.rows?.[id] || []).map(([i, draft, aligned]) => {
+  const [code, name, district, at, rings] = raw.units[i];
+  return {code, name, district, at, draft, aligned, rings: rings.map(r => decodePolyline(r, raw.meta.precision))};
+});
+export const distanceOf = (place, version) => (version === 'aligned' && place.aligned !== null ? place.aligned : place.draft);
+
 export const versionOf = (line, version) => (version === 'aligned' && line.aligned ? 'aligned' : 'draft');
 export const shapeOf = (line, version) => line[versionOf(line, version)];
 export const pointOf = (line, version) => (versionOf(line, version) === 'aligned' && line.at2 ? line.at2 : line.at);
@@ -94,8 +109,8 @@ export function searchText(d, agencyById) {
 }
 
 /**
- * The filtered decrees. f: {search, kind, agency, province, term, method}; method also takes `any` (a line exists) and
- * `none`. Search words are all required.
+ * The filtered decrees. f: {search, kind, agency, province, term, method}; method also takes `any` (a line exists),
+ * `none` and `short` (the line misses a subdistrict the decree names). Search words are all required.
  */
 export function filterDecrees(decrees, f, {lineOf, textOf}) {
   const words = fold(f.search).split(' ').filter(Boolean);
@@ -106,7 +121,7 @@ export function filterDecrees(decrees, f, {lineOf, textOf}) {
     if (f.term && d.term !== f.term) return false;
     if (f.method) {
       const line = lineOf(d);
-      if (f.method === 'none' ? line : f.method === 'any' ? !line : line?.method !== f.method) return false;
+      if (f.method === 'none' ? line : f.method === 'any' ? !line : f.method === 'short' ? !fallsShort(line) : line?.method !== f.method) return false;
     }
     return !words.length || words.every(w => textOf(d).includes(w));
   });
