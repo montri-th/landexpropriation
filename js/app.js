@@ -494,7 +494,7 @@ function installSpatialLayers() {
     } catch (e) { state.scene = null; console.warn('3D scene unavailable', e); }
   }
   state.checkPoints = installCheckPoints(map, {beforeId: before});
-  state.overlay = installGazetteOverlay(map, {beforeId: ROADS_NOW, limit: mobilePortrait() ? MAX_SHEETS.phone : MAX_SHEETS.wide, onState: s => { state.overlayState = s; renderMapStatus(); }});
+  state.overlay = installGazetteOverlay(map, {library: window.maplibregl, beforeId: ROADS_NOW, limit: mobilePortrait() ? MAX_SHEETS.phone : MAX_SHEETS.wide, onState: s => { state.overlayState = s; renderMapStatus(); }});
   updateSpatialLayers();
   if (!state.initialCameraDone) { state.initialCameraDone = true; fitMap({instant: true}); }
 }
