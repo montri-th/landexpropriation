@@ -13,7 +13,9 @@ export const MAX_SHEETS = Object.freeze({wide: 18, phone: 5});
 /** A sheet narrower than this on screen (px) says nothing yet: it is laid when the reader comes closer. */
 export const MIN_SHEET_PX = 110;
 const packs = new Map();
-const urls = new Map();
+/** A sheet's own address, gazette://pack/offset/length: the map library asks for it and gets bytes that are already in
+ *  memory, so no request leaves the page. (A blob: address is fetched, which the published site's policy refuses.) */
+export const SHEET_PROTOCOL = 'gazette';
 
 /** A pack's bytes, fetched once (a failed fetch may be tried again). */
 export function loadPack(n, fetchImpl = (...a) => fetch(...a)) {
@@ -25,15 +27,15 @@ export function loadPack(n, fetchImpl = (...a) => fetch(...a)) {
   return packs.get(n);
 }
 
-/** The blob address of one sheet's picture. */
-export async function sheetUrl(sheet) {
-  const key = `${sheet.pack}:${sheet.offset}`;
-  if (urls.has(key)) return urls.get(key);
-  const bytes = await loadPack(sheet.pack);
-  if (sheet.offset + sheet.length > bytes.byteLength) throw new Error('sheet outside its pack');
-  const url = URL.createObjectURL(new Blob([bytes.slice(sheet.offset, sheet.offset + sheet.length)], {type: 'image/webp'}));
-  urls.set(key, url);
-  return url;
+export const sheetAddress = s => `${SHEET_PROTOCOL}://${s.pack}/${s.offset}/${s.length}`;
+
+/** One sheet's picture (WebP bytes) from its address. */
+export async function sheetBytes(address, fetchImpl) {
+  const m = new RegExp(`^${SHEET_PROTOCOL}://(\\d+)/(\\d+)/(\\d+)$`).exec(address);
+  if (!m) throw new Error('not a sheet address');
+  const [pack, offset, length] = m.slice(1).map(Number), bytes = await loadPack(pack, fetchImpl);
+  if (offset + length > bytes.byteLength) throw new Error('sheet outside its pack');
+  return bytes.slice(offset, offset + length);
 }
 
 /** The corners a sheet is drawn at for a version. */
@@ -53,7 +55,8 @@ export function sheetsInView(sheets, version, view, limit) {
  * Install on a loaded style. show({sheets, version, opacity, dark}) draws a decree's sheets; hide() removes them.
  * onState({loading, shown, failed}) tells the page what is on screen.
  */
-export function installGazetteOverlay(map, {beforeId = ROADS_NOW, limit = MAX_SHEETS.wide, onState = () => {}} = {}) {
+export function installGazetteOverlay(map, {library = null, beforeId = ROADS_NOW, limit = MAX_SHEETS.wide, onState = () => {}} = {}) {
+  library?.addProtocol?.(SHEET_PROTOCOL, async ({url}) => ({data: await sheetBytes(url)}));
   let current = null, run = 0;
   const drawn = new Map(); // sheet index → layer id
   const id = i => `gazette-sheet-${i}`;
@@ -80,10 +83,10 @@ export function installGazetteOverlay(map, {beforeId = ROADS_NOW, limit = MAX_SH
     let failed = 0;
     await Promise.all(todo.map(async s => {
       try {
-        const url = await sheetUrl(s);
+        await loadPack(s.pack);
         if (mine !== run || !current || drawn.has(s.index)) return;
         const name = id(s.index);
-        map.addSource(name, {type: 'image', url, coordinates: cornersFor(s, current.version)});
+        map.addSource(name, {type: 'image', url: sheetAddress(s), coordinates: cornersFor(s, current.version)});
         map.addLayer({id: name, type: 'raster', source: name, paint: paint()}, map.getLayer(beforeId) ? beforeId : undefined);
         drawn.set(s.index, name);
       } catch (e) { failed++; console.warn('Gazette map unavailable', e); }

@@ -16,6 +16,7 @@ An open decree lays three things in one picture: the drafted line, the gazette's
 - While the printed map is on, only that decree's line is drawn, thin, without a halo and in one colour whatever its kind (`CHECK_TOKEN`, the red ink of the categorical set), so it stands apart from the dark ink and the blue roads and the printed boundary stays visible under it.
 - `draft` is the line as first placed; `aligned` is the same line after the whole sheet was moved onto the roads. Aligning never redraws a line. The version not chosen stays on the ground as a dashed line.
 - A sheet's picture and its line share one placement (`corners`, `alignedCorners` in `data/boundaries.json`). Never move one without the other.
+- A sheet reaches the map through its own `gazette://` address (`js/gazette-overlay.js`), never a `blob:` one: the published site's security policy lets the page fetch only its own files and the map hosts.
 - Pictures hold the map frame only: no legend block and no signatures. Check new sheets by eye before adding them.
 
 ## Map
@@ -28,6 +29,7 @@ An open decree lays three things in one picture: the drafted line, the gazette's
 ## Family
 
 - `js/shell/`, `navigation.css`, `trend.css` and the control glyphs are the shared `citymeter-shell`: the same bytes in every demo (`js/shell/manifest.json`, `tests/shell.test.js`). Change them everywhere at once or not at all.
+- Since release 0.1.1 (citymeter-shell 0.7.6, 2026-12-23) the dataset picker of every demo lists Land Expropriation (Land).
 - The page writes dynamic text in its own language with `L(thai, english)` (`js/words.js`); fixed text of `index.html` needs an entry in `js/lang-en.js`. `window.__citymeterI18n.missing` must stay empty.
 - One version in `package.json`, `design-intent.json` and `handoff/product-brief.json`; one cache tag in `index.html` (`node scripts/stamp-version.mjs YYYYMMDD-rN`).
 

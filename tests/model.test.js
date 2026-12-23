@@ -1,9 +1,10 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {termOf, todayInBangkok, daysBetween, filterDecrees, searchText, sortDecrees, farthest, heading, metres, versionOf, pointOf} from '../js/model.js';
 import {readColor, readPosition, FAMILIES} from '../js/scales.js';
 import {lanes} from '../js/charts.js';
-import {sheetsInView, cornersFor} from '../js/gazette-overlay.js';
+import {sheetsInView, cornersFor, sheetAddress, sheetBytes} from '../js/gazette-overlay.js';
 import {wallGeometry, wallHeight, cycleHits, WALL} from '../js/scene.js';
 import {termSentence, dateText} from '../js/words.js';
 
@@ -93,4 +94,18 @@ test('pressing the same place again brings the next zone', () => {
   c = cycleHits(c, ['a', 'b']);
   assert.equal(c.cycle, 1);
   assert.equal(cycleHits(c, ['b']).cycle, 0);
+});
+
+test('a printed map reaches the map library from memory, by its own address, never a blob: or data: one', async () => {
+  const pack = Uint8Array.from({length: 40}, (_, i) => i).buffer, asked = [];
+  const fake = async path => { asked.push(path); return {ok: true, arrayBuffer: async () => pack}; };
+  const sheet = {pack: 97, offset: 10, length: 5};
+  assert.equal(sheetAddress(sheet), 'gazette://97/10/5');
+  assert.deepEqual([...new Uint8Array(await sheetBytes(sheetAddress(sheet), fake))], [10, 11, 12, 13, 14]);
+  await sheetBytes('gazette://97/0/1', fake);
+  assert.deepEqual(asked, ['data/maps/97.bin'], 'a pack is fetched once');
+  await assert.rejects(sheetBytes('gazette://97/38/5', fake), /outside its pack/);
+  await assert.rejects(sheetBytes('blob:https://example.org/1', fake), /not a sheet address/);
+  const code = readFileSync(new URL('../js/gazette-overlay.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(code, /createObjectURL/);
 });
