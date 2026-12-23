@@ -1,0 +1,201 @@
+/**
+ * 2D MapLibre layers of the land expropriation map.
+ *
+ *  - Survey lines: one GeoJSON feature per drafted line and per version (as drafted, aligned to the roads). A zone is
+ *    filled lightly and edged; an open line has no fill. Colour = the kind of project (LDS categorical series token:
+ *    identity, never a scale). A decree within its term has a solid thick line; any other a thinner one. The version not
+ *    chosen of the open decree stays on the ground as a dashed line in the ink colour, so a shift is seen, not told.
+ *  - Today's roads over the printed map (only while a printed map is on): the basemap's own OpenStreetMap roads, drawn
+ *    again above it in the map's active colour, so the reader compares the two himself.
+ *  - Check points of an open decree: where the reference says a crossing is, and where it falls on the draft.
+ *  - Area labels (province chips) — the generic HTML label host of the family.
+ */
+import {SOURCE_ID} from './map-style.js';
+import {L} from './words.js';
+
+export const LINE_SOURCE = 'survey-lines';
+export const LINE_LAYERS = Object.freeze({fill: 'survey-fill', other: 'survey-other', halo: 'survey-halo', line: 'survey-line', selected: 'survey-selected', hit: 'survey-hit'});
+export const ROADS_NOW = 'roads-now';
+export const POINT_SOURCE = 'check-points';
+export const POINT_LAYERS = Object.freeze({leader: 'check-leader', ref: 'check-ref'});
+
+function cssVar(name, fallback) {
+  const value = typeof getComputedStyle === 'function' && typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() : '';
+  return value || fallback;
+}
+
+/** First basemap line layer id, so data fills stay under roads and labels. */
+export function firstLineLayerId(map) {
+  const layers = map.getStyle()?.layers || [];
+  return (layers.find(l => l.type === 'line') || layers.find(l => l.type === 'symbol'))?.id;
+}
+
+export function featureBounds(feature, LngLatBounds) {
+  const b = new LngLatBounds();
+  const walk = v => { if (typeof v[0] === 'number') b.extend(v); else v.forEach(walk); };
+  walk(feature.geometry.coordinates);
+  return b;
+}
+
+
+const WIDTH = (within, past) => ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'w'], 1], within * 0.45, past * 0.45], 11, ['case', ['==', ['get', 'w'], 1], within * 0.8, past * 0.8], 16, ['case', ['==', ['get', 'w'], 1], within * 1.4, past * 1.4]];
+
+/**
+ * Survey lines. features: {sid, v: 'draft' | 'aligned', only: 1 when the decree has one version, color, w: 1 within its term}.
+ * update({ids, version, selected, checking}): ids = drawn decrees (null = all), version = the one shown, selected = the
+ * open decree's sid (-1 none), checking = the colour of a line under check, '' when its printed map is off.
+ */
+export function installLines(map, features, {beforeId} = {}) {
+  map.addSource(LINE_SOURCE, {type: 'geojson', data: {type: 'FeatureCollection', features}, tolerance: 0.2,
+    attribution: L('เส้นร่าง: CityMETER จากแผนที่ในราชกิจจานุเบกษา', 'Drafted lines: CityMETER, from maps in the Royal Gazette')});
+  const ink = () => cssVar('--map-marker-stroke', '#182327'), halo = () => cssVar('--map-marker-halo', '#FFFFFF');
+  const none = ['==', ['get', 'sid'], -1];
+  const add = layer => map.addLayer(layer, beforeId);
+  add({id: LINE_LAYERS.fill, type: 'fill', source: LINE_SOURCE, filter: none, paint: {'fill-color': ['get', 'color'], 'fill-opacity': 0.14, 'fill-antialias': false}});
+  add({id: LINE_LAYERS.other, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round'}, paint: {'line-color': ink(), 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 16, 2], 'line-dasharray': [3, 2.5], 'line-opacity': 0.85}});
+  add({id: LINE_LAYERS.halo, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': halo(), 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 2.6, 11, 4.6, 16, 7.4], 'line-opacity': 0.8}});
+  add({id: LINE_LAYERS.line, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': ['get', 'color'], 'line-width': WIDTH(3.4, 2.1)}});
+  add({id: LINE_LAYERS.selected, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': cssVar('--map-selected-stroke', '#176B82'), 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.4, 11, 2, 16, 2.6]}});
+  add({id: LINE_LAYERS.hit, type: 'line', source: LINE_SOURCE, filter: none, paint: {'line-color': '#000000', 'line-opacity': 0, 'line-width': 16}});
+  let hovered = '';
+  function update({ids = null, version = 'aligned', selected = -1, checking = ''} = {}) {
+    const shown = ['any', ['==', ['get', 'only'], 1], ['==', ['get', 'v'], version]], isSelected = ['==', ['get', 'sid'], selected];
+    // While a line is checked against its printed map (`checking` = its colour then), no other line is drawn, and this one
+    // is thin and without a halo, so the printed boundary stays visible under it.
+    const inIds = checking && selected >= 0 ? isSelected : ids ? ['in', ['get', 'sid'], ['literal', [...ids]]] : true;
+    const base = ['all', shown, inIds];
+    map.setFilter(LINE_LAYERS.fill, ['all', shown, inIds, ['==', ['geometry-type'], 'Polygon']]);
+    map.setPaintProperty(LINE_LAYERS.fill, 'fill-opacity', selected >= 0 ? ['case', isSelected, checking ? 0.1 : 0.18, 0.05] : 0.14);
+    for (const k of ['halo', 'line', 'hit']) map.setFilter(LINE_LAYERS[k], base);
+    for (const [k, prop] of [['fill', 'fill-color'], ['line', 'line-color']]) map.setPaintProperty(LINE_LAYERS[k], prop, checking || ['get', 'color']);
+    map.setPaintProperty(LINE_LAYERS.line, 'line-width', checking ? ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 2.4, 17, 3] : WIDTH(3.4, 2.1));
+    map.setPaintProperty(LINE_LAYERS.line, 'line-opacity', selected >= 0 ? ['case', isSelected, 1, 0.45] : 1);
+    map.setPaintProperty(LINE_LAYERS.halo, 'line-opacity', checking ? 0 : selected >= 0 ? ['case', isSelected, 0.9, 0.25] : 0.8);
+    map.setFilter(LINE_LAYERS.other, selected >= 0 ? ['all', isSelected, ['!=', ['get', 'only'], 1], ['!=', ['get', 'v'], version]] : none);
+    hovered = '';
+    map.setFilter(LINE_LAYERS.selected, none);
+  }
+  /** Hover: a thin ring in the hover colour on one decree's line. */
+  function hover(sid, version = 'aligned') {
+    const key = `${sid}:${version}`;
+    if (key === hovered) return;
+    hovered = key;
+    map.setFilter(LINE_LAYERS.selected, sid < 0 ? none : ['all', ['==', ['get', 'sid'], sid], ['any', ['==', ['get', 'only'], 1], ['==', ['get', 'v'], version]]]);
+  }
+  /** Decrees at a screen point: lines first, then the zones that hold it, smallest zone first. */
+  function at(point) {
+    const box = [[point.x - 6, point.y - 6], [point.x + 6, point.y + 6]], out = [];
+    for (const f of map.queryRenderedFeatures(box, {layers: [LINE_LAYERS.hit]})) if (!out.includes(f.properties.sid)) out.push(f.properties.sid);
+    const zones = map.queryRenderedFeatures([point.x, point.y], {layers: [LINE_LAYERS.fill]}).sort((a, b) => (a.properties.size || 0) - (b.properties.size || 0));
+    for (const f of zones) if (!out.includes(f.properties.sid)) out.push(f.properties.sid);
+    return out;
+  }
+  function dispose() {
+    for (const id of Object.values(LINE_LAYERS)) if (map.getLayer(id)) map.removeLayer(id);
+    if (map.getSource(LINE_SOURCE)) map.removeSource(LINE_SOURCE);
+  }
+  return {update, hover, at, dispose};
+}
+
+/** Today's roads over the printed map: the basemap tiles' OpenStreetMap roads in the map's active colour. */
+export function installRoadsNow(map, {beforeId, sourceId = SOURCE_ID} = {}) {
+  const rank = ['match', ['get', 'class'], 'motorway', 3, 'trunk', 2.7, 'primary', 2.3, 'secondary', 2, 'tertiary', 1.6, 1];
+  map.addLayer({id: ROADS_NOW, type: 'line', source: sourceId, 'source-layer': 'transportation', minzoom: 9,
+    filter: ['all', ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false],
+      ['step', ['zoom'], ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary'], true, false], 11, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false], 12.5, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'], true, false]]],
+    layout: {'line-cap': 'round', 'line-join': 'round', visibility: 'none'},
+    paint: {'line-color': cssVar('--map-active-layer', '#347DA8'), 'line-width': ['interpolate', ['linear'], ['zoom'], 9, ['*', rank, 0.28], 13, ['*', rank, 0.55], 17, ['*', rank, 1.3]], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 13, 0.9]}}, beforeId);
+  return {
+    setVisible(on) { if (map.getLayer(ROADS_NOW)) map.setLayoutProperty(ROADS_NOW, 'visibility', on ? 'visible' : 'none'); },
+    dispose() { if (map.getLayer(ROADS_NOW)) map.removeLayer(ROADS_NOW); },
+  };
+}
+
+/** Check points of the open decree: a ring where the reference is, a line to where it falls on the draft. */
+export function installCheckPoints(map, {beforeId} = {}) {
+  const empty = {type: 'FeatureCollection', features: []};
+  map.addSource(POINT_SOURCE, {type: 'geojson', data: empty});
+  const ink = cssVar('--map-marker-stroke', '#182327'), halo = cssVar('--map-marker-halo', '#FFFFFF');
+  map.addLayer({id: POINT_LAYERS.leader, type: 'line', source: POINT_SOURCE, filter: ['==', ['get', 'part'], 'leader'], paint: {'line-color': ink, 'line-width': 2}}, beforeId);
+  map.addLayer({id: POINT_LAYERS.ref, type: 'circle', source: POINT_SOURCE, filter: ['==', ['get', 'part'], 'ref'], minzoom: 9,
+    paint: {'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 3, 14, 5.5], 'circle-color': ['case', ['==', ['get', 'held'], 1], ink, halo], 'circle-stroke-color': ['case', ['==', ['get', 'held'], 1], halo, ink], 'circle-stroke-width': 2}}, beforeId);
+  return {
+    /** rows: [lng, lat, lngOnDraft, latOnDraft, held, metres, what] */
+    set(rows) {
+      const features = [];
+      for (const [x, y, u, v, held, m] of rows || []) {
+        features.push({type: 'Feature', properties: {part: 'leader', held, m}, geometry: {type: 'LineString', coordinates: [[x, y], [u, v]]}});
+        features.push({type: 'Feature', properties: {part: 'ref', held, m}, geometry: {type: 'Point', coordinates: [x, y]}});
+      }
+      map.getSource(POINT_SOURCE)?.setData({type: 'FeatureCollection', features});
+    },
+    dispose() { for (const id of Object.values(POINT_LAYERS)) if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(POINT_SOURCE)) map.removeSource(POINT_SOURCE); },
+  };
+}
+
+/**
+ * HTML labels for areas (province chips): name + count badge. Collision-managed against each other and the map
+ * chrome; shown only inside [minZoom, maxZoom). `areas`: [{id, name, count, state, quiet, feature|labelPoint}].
+ */
+export function installAreaLabels(map, container, {onSelect, reservedBottom = () => 0, className = 'area-label', hostId = 'area-labels', hostLabel = 'พื้นที่บนแผนที่', minZoom = 0, maxZoom = Infinity, verb = 'กดเพื่อสำรวจ', unit = 'ตอนและสาย'} = {}) {
+  const host = document.createElement('div');
+  host.id = hostId;
+  host.className = 'area-labels';
+  host.setAttribute('aria-label', hostLabel);
+  container.append(host);
+  let labels = [], frame = 0;
+  const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  function layout() {
+    const width = container.clientWidth, height = container.clientHeight - reservedBottom();
+    const panel = container.closest('.map-panel'), rect = container.getBoundingClientRect();
+    const chrome = panel ? [...panel.querySelectorAll('.map-toolbar, .mode-bar, .mode-menu, .map-legend, .map-status, .map-aha, .ray-status, .maplibregl-ctrl-top-right')]
+      .filter(e => e.offsetWidth && e.offsetHeight)
+      .map(e => { const b = e.getBoundingClientRect(); return {left: b.left - rect.left - 4, right: b.right - rect.left + 4, top: b.top - rect.top - 4, bottom: b.bottom - rect.top + 4}; }) : [];
+    const placed = [];
+    const zoom = map.getZoom();
+    const inWindow = zoom >= minZoom && zoom < maxZoom;
+    for (const e of labels) {
+      const p = map.project(e.center);
+      e.button.hidden = !(e.visible && inWindow && p.x > 0 && p.x < width && p.y > 48 && p.y < height);
+      if (e.button.hidden) continue;
+      const w = e.button.offsetWidth, h = e.button.offsetHeight;
+      let position = null;
+      for (const [dx, dy] of [[0, 0], [0, -30], [0, 30], [-40, 0], [40, 0], [0, -60], [0, 60]]) {
+        const x = p.x + dx, y = p.y + dy;
+        const box = {left: x - w / 2 - 4, right: x + w / 2 + 4, top: y - h / 2 - 3, bottom: y + h / 2 + 3};
+        if (box.left < 4 || box.right > width - 4 || box.top < 48 || box.bottom > height || placed.some(b => overlaps(box, b)) || chrome.some(b => overlaps(box, b))) continue;
+        position = {x, y, box};
+        break;
+      }
+      e.button.hidden = !position;
+      if (position) { e.button.style.left = `${position.x}px`; e.button.style.top = `${position.y}px`; placed.push(position.box); }
+    }
+  }
+  const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(layout); };
+
+  function update(areas, {selectedId = '', visible = true, LngLatBounds} = {}) {
+    host.replaceChildren();
+    labels = [];
+    for (const a of areas) {
+      if (a.state === 'out_of_scope') continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `${className} is-${a.state}${a.id === selectedId ? ' is-selected' : ''}${a.quiet ? ' is-quiet' : ''}${a.state === 'measured_zero' ? ' is-zero' : ''}`;
+      button.innerHTML = `<span class="label-name"></span><span class="label-count data-number" aria-hidden="true"></span>`;
+      button.querySelector('.label-name').textContent = a.name;
+      button.querySelector('.label-count').textContent = String(a.count);
+      button.setAttribute('aria-label', `${a.name}: ${a.count} ${unit} ${verb}`);
+      button.title = `${a.name} · ${a.count} ${unit}`;
+      button.setAttribute('aria-pressed', String(a.id === selectedId));
+      button.onclick = () => onSelect?.(a.id);
+      const center = a.labelPoint || (a.feature ? featureBounds(a.feature, LngLatBounds).getCenter().toArray() : [a.longitude, a.latitude]);
+      host.append(button);
+      labels.push({button, center, visible});
+    }
+    schedule();
+  }
+  map.on('move', schedule);
+  map.on('resize', schedule);
+  return {update, layout: schedule, dispose() { cancelAnimationFrame(frame); map.off('move', schedule); map.off('resize', schedule); host.remove(); }};
+}

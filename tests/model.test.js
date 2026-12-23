@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {termOf, todayInBangkok, daysBetween, filterDecrees, searchText, sortDecrees, farthest, heading, metres, versionOf, pointOf} from '../js/model.js';
+import {readColor, readPosition, FAMILIES} from '../js/scales.js';
+import {lanes} from '../js/charts.js';
+import {sheetsInView, cornersFor} from '../js/gazette-overlay.js';
+import {wallGeometry, wallHeight, cycleHits, WALL} from '../js/scene.js';
+import {termSentence, dateText} from '../js/words.js';
+
+test('a term runs until the day before its anniversary, on Thailand’s calendar', () => {
+  assert.equal(termOf('2026-12-24', '2026-12-23'), 'within');
+  assert.equal(termOf('2026-12-24', '2026-12-24'), 'past');
+  assert.equal(termOf(null, '2026-12-24'), 'unknown');
+  assert.equal(todayInBangkok(new Date('2026-12-23T17:30:00Z')), '2026-12-24');
+  assert.equal(daysBetween('2026-12-23', '2027-05-08'), 136);
+  assert.equal(termSentence({term: 'within', years: 4, end: '2026-12-24'}, '2026-12-23', daysBetween), 'ครบ 4 ปี 24 ธ.ค. 2569 · อีก 1 วัน');
+  assert.equal(termSentence({term: 'past', years: 4, end: '2026-12-24'}, '2026-12-24', daysBetween), 'ครบ 4 ปีวันนี้ 24 ธ.ค. 2569');
+  assert.equal(dateText('2026-12', true), 'Dec 2026');
+});
+
+const D = [
+  {id: 'a', name: 'ขยายคลองราชมนตรี', kind: 'water', agency: 'bma', provinces: ['BKK'], places: {BKK: [['บางแค', ['บางแค']]]}, term: 'within', end: '2026-12-24', date: '2022-12-23', index: 0},
+  {id: 'b', name: 'ทางหลวง ๓๒๑๔', kind: 'road', agency: 'doh', provinces: ['PTE'], places: {}, term: 'past', end: '2020-01-01', date: '2015-12-31', index: 1},
+  {id: 'c', name: 'ท้องที่อำเภอหัวหิน', kind: 'other', agency: null, provinces: [], places: {}, term: 'unknown', end: null, date: '1967-10-24', index: 2},
+];
+const agencies = new Map([['bma', {th: 'กรุงเทพมหานคร', en: 'BMA'}], ['doh', {th: 'กรมทางหลวง', en: 'DOH'}]]);
+const L = {a: {method: 'grid', off: 1775}, b: {method: 'roads', off: null}};
+const tools = {lineOf: d => L[d.id] || null, textOf: d => searchText(d, agencies)};
+const ids = f => filterDecrees(D, f, tools).map(d => d.id).join('');
+
+test('filters: words, places, Thai numerals, line and method', () => {
+  assert.equal(ids({}), 'abc');
+  assert.equal(ids({search: 'บางแค คลอง'}), 'a');
+  assert.equal(ids({search: '3214'}), 'b');
+  assert.equal(ids({province: 'BKK'}), 'a');
+  assert.equal(ids({term: 'unknown'}), 'c');
+  assert.equal(ids({method: 'any'}), 'ab');
+  assert.equal(ids({method: 'none'}), 'c');
+  assert.equal(ids({method: 'roads'}), 'b');
+});
+
+test('orders: farthest first with unread lines after them, next to end first', () => {
+  assert.equal(sortDecrees([D[2], D[1], D[0]], 'far', tools.lineOf).map(d => d.id).join(''), 'abc');
+  assert.equal(sortDecrees([D[2], D[1], D[0]], 'due', tools.lineOf)[0].id, 'a');
+  assert.deepEqual(farthest(D, tools.lineOf).map(x => x.d.id), ['a'], 'an unread line is left out, never read as 0');
+});
+
+test('the colour of a reading: near the roads is the dark end, unread has none', () => {
+  assert.equal(FAMILIES.confidence.lut.length, 41);
+  assert.equal(readColor(4).fill, '#236A5E');
+  assert.equal(readColor(100).index, 20);
+  assert.equal(readColor(2119).fill, '#EEF4EB');
+  assert.equal(readColor(null), null);
+  assert.equal(readPosition(undefined), null);
+});
+
+test('dots on one line do not sit on each other', () => {
+  assert.deepEqual(lanes([0, 0, 0, 5]), [0, -1, 1, 0]);
+});
+
+test('offsets in words and metres', () => {
+  assert.equal(heading(350, 1740).th, 'เหนือ');
+  assert.equal(heading(-2006, -682).en, 'west');
+  assert.ok(Math.abs(metres([100, 13], [100, 13.01]) - 1105.7) < 1);
+});
+
+test('one version when a line has one; the draft’s corners when a sheet was not moved', () => {
+  const one = {draft: {}, aligned: null, at: [1, 1], at2: null}, two = {draft: {}, aligned: {}, at: [1, 1], at2: [2, 2]};
+  assert.equal(versionOf(one, 'aligned'), 'draft');
+  assert.deepEqual(pointOf(two, 'aligned'), [2, 2]);
+  assert.deepEqual(pointOf(two, 'draft'), [1, 1]);
+  assert.equal(cornersFor({corners: 'd', alignedCorners: null}, 'aligned'), 'd');
+});
+
+test('only the sheets in view, nearest first, never more than the limit', () => {
+  const sheet = (index, x) => ({index, corners: [[x, 1], [x + 1, 1], [x + 1, 0], [x, 0]], alignedCorners: null});
+  const all = [sheet(0, 0), sheet(1, 1), sheet(2, 2), sheet(3, 9)];
+  assert.deepEqual(sheetsInView(all, 'draft', [0, 0, 3, 1], 2).map(s => s.index), [1, 0]);
+  assert.deepEqual(sheetsInView(all, 'draft', [8, 0, 11, 1], 5).map(s => s.index), [3]);
+});
+
+test('a wall is one quad per segment, solid at the foot and faded at the top', () => {
+  const g = wallGeometry([[[0, 0], [10, 0], [10, 5]], [[1, 1]]]);
+  assert.equal(g.segments, 2);
+  assert.equal(g.indices.length, 12);
+  assert.ok(Math.abs(g.alphas[0] - WALL.foot) < 1e-6 && Math.abs(g.alphas[2] - WALL.top) < 1e-6);
+  assert.ok(wallHeight(8) > wallHeight(12) && wallHeight(20) >= WALL.minM);
+});
+
+test('pressing the same place again brings the next zone', () => {
+  let c = cycleHits({ids: [], cycle: 0}, ['a', 'b']);
+  assert.equal(c.cycle, 0);
+  c = cycleHits(c, ['a', 'b']);
+  assert.equal(c.cycle, 1);
+  assert.equal(cycleHits(c, ['b']).cycle, 0);
+});

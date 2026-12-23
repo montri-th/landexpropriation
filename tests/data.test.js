@@ -1,0 +1,114 @@
+// The published data: counts, one line per decree, map pictures inside their packs, placements inside Thailand.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync, readdirSync, statSync} from 'node:fs';
+import {decodeDecrees, decodeLines, pathsOf, boundsOfPaths, termFinding, metres} from '../js/model.js';
+
+const at = f => new URL(`../${f}`, import.meta.url);
+const json = f => JSON.parse(readFileSync(at(f), 'utf8'));
+const data = json('data/landexpropriation.json'), raw = json('data/boundaries.json'), checks = json('data/checks.json');
+const decrees = decodeDecrees(data, '2026-12-23'), lines = decodeLines(raw);
+const THAILAND = [97.2, 5.5, 105.8, 20.6];
+const inside = ([x, y]) => x > THAILAND[0] && x < THAILAND[2] && y > THAILAND[1] && y < THAILAND[3];
+
+test('1,817 decrees, 238 lines, 348 sheets, and the page’s counts say so', () => {
+  assert.equal(decrees.length, 1817);
+  assert.equal(new Set(decrees.map(d => d.id)).size, 1817);
+  assert.equal(lines.length, 238);
+  assert.equal(lines.reduce((n, l) => n + l.sheets.length, 0), 348);
+  const c = data.meta.counts;
+  assert.deepEqual([c.decrees, c.lines, c.areas, c.sheets, c.aligned], [1817, 238, lines.filter(l => l.closed).length, 348, lines.filter(l => l.aligned).length]);
+});
+
+test('every line belongs to one decree and the other way round', () => {
+  const drawn = decrees.filter(d => d.line != null);
+  assert.equal(drawn.length, 238);
+  for (const d of drawn) assert.equal(lines[d.line].id, d.id);
+});
+
+test('dates are dates, terms add up to their last day', () => {
+  for (const d of decrees) {
+    assert.match(d.date, /^\d{4}-\d{2}-\d{2}$/);
+    if (d.end && d.from && d.years) assert.equal(d.end, `${Number(d.from.slice(0, 4)) + d.years}${d.from.slice(4)}`, d.id);
+    if (d.end) assert.ok(d.years > 0, d.id);
+  }
+});
+
+test('the first finding on 23 December 2026, and the day after when two terms end', () => {
+  const f = termFinding(decrees);
+  assert.deepEqual([f.count, f.provinces, f.top], [26, 20, {code: 'BKK', count: 7}]);
+  assert.equal(f.next.end, '2026-12-24');
+  assert.equal(termFinding(decodeDecrees(data, '2026-12-24')).count, 24);
+});
+
+test('a gazette link is a gazette link', () => {
+  for (const d of decrees) if (d.pdf) assert.match(d.pdf, /^https:\/\/ratchakitcha\.soc\.go\.th\//, d.id);
+  assert.ok(decrees.every(d => /^เล่ม \d+ ตอนที่ .+ หน้า \d+$/.test(d.cite)), 'every decree can be found in the gazette by volume, part and page');
+  assert.equal(decrees.filter(d => !d.pdf).length, 59);
+});
+
+test('both versions of a line lie in Thailand and have the same parts', () => {
+  for (const l of lines) {
+    for (const v of ['draft', 'aligned']) {
+      if (!l[v]) continue;
+      const b = boundsOfPaths(pathsOf(l[v]));
+      assert.ok(inside([b[0], b[1]]) && inside([b[2], b[3]]), `${l.id} ${v}`);
+    }
+    // Aligning never redraws a line: the same corners, or — where sheets were moved one by one and joined — the same length.
+    if (!l.aligned) continue;
+    const [a, b] = [l.draft, l.aligned].map(pathsOf), length = ps => ps.reduce((n, p) => n + p.slice(1).reduce((s, q, i) => s + metres(p[i], q), 0), 0);
+    if (l.sheets.length === 1) assert.deepEqual(b.map(p => p.length), a.map(p => p.length), l.id);
+    assert.ok(Math.abs(length(b) / length(a) - 1) < 0.06, `${l.id}: ${(length(b) / length(a)).toFixed(3)}`);
+  }
+});
+
+test('every sheet’s picture is a WebP inside its pack, and packs hold nothing else', () => {
+  const packs = readdirSync(at('data/maps')).sort();
+  assert.equal(packs.length, raw.meta.packs);
+  const used = new Map(packs.map(p => [p, 0])), bytes = new Map(packs.map(p => [p, readFileSync(at(`data/maps/${p}`))]));
+  for (const l of lines) for (const s of l.sheets) {
+    const name = `${String(s.pack).padStart(2, '0')}.bin`, b = bytes.get(name).subarray(s.offset, s.offset + s.length);
+    assert.equal(b.length, s.length, l.id);
+    assert.equal(b.subarray(0, 4).toString() + b.subarray(8, 12).toString(), 'RIFFWEBP', l.id);
+    assert.ok(s.width <= 2048 && s.height <= 2048, `${l.id}: ${s.width}×${s.height}`);
+    used.set(name, used.get(name) + s.length);
+    for (const c of [s.corners, s.alignedCorners]) if (c) assert.ok(c.every(inside), l.id);
+    assert.ok(s.read === null || s.read >= 0);
+    assert.equal(s.read === null, s.evidence === null, `${l.id}: a sheet without evidence has no reading`);
+  }
+  for (const [name, n] of used) assert.equal(n, statSync(at(`data/maps/${name}`)).size, name);
+});
+
+test('the line lies on its own printed map', () => {
+  let out = 0;
+  for (const l of lines) {
+    const boxes = l.sheets.map(s => boundsOfPaths([s.corners])), pts = pathsOf(l.draft).flat();
+    const miss = pts.filter(([x, y]) => !boxes.some(b => x >= b[0] - 0.002 && x <= b[2] + 0.002 && y >= b[1] - 0.002 && y <= b[3] + 0.002)).length;
+    if (miss / pts.length > 0.05) out++;
+  }
+  assert.equal(out, 0);
+});
+
+test('the comparison of methods counts the sheets that are in the data', () => {
+  const y = data.meta.yardstick, n = {agency: [0, 0, 0], grid: [0, 0, 0], roads: [0, 0, 0]};
+  for (const l of lines) { n[l.method][0]++; for (const s of l.sheets) { n[l.method][1]++; if (s.read !== null) n[l.method][2]++; } }
+  for (const k of Object.keys(n)) {
+    assert.deepEqual([y[k].decrees, y[k].sheets, y[k].read], n[k], k);
+    assert.equal(y.dots[k].length, n[k][2], k);
+    assert.equal(y[k].over100, y.dots[k].filter(v => v[0] > 100).length, k);
+  }
+  const points = lines.filter(l => l.method === 'roads' && l.checks[1] !== null);
+  assert.deepEqual([y.points.read, y.points.dots.length, y.points.over100], [points.length, points.length, points.filter(l => l.checks[1] > 100).length]);
+  assert.equal(y.leftDots.length, y.aligned.tested);
+  assert.equal(y.aligned.sheets, lines.flatMap(l => l.sheets).filter(s => s.alignedCorners).length);
+});
+
+test('check points belong to drawn decrees', () => {
+  const ids = new Set(lines.map(l => l.id));
+  for (const [id, rows] of Object.entries(checks.rows)) { assert.ok(ids.has(id), id); for (const r of rows) assert.ok(inside(r) && inside(r.slice(2)) && [0, 1].includes(r[4]), id); }
+});
+
+test('no private link, path or tool name in what is published', () => {
+  const bad = /docs\.google\.com|drive\.google\.com|googleusercontent|chatgpt|openai|\/home\/|\/mnt\/|\/Users\//i;
+  for (const f of ['data/landexpropriation.json', 'data/checks.json', 'data/build-report.json', 'data/trend/expropriation-decrees.json', 'index.html', 'README.md', 'AGENTS.md', 'DATA_METHOD.md', 'PRODUCT_STATEMENT.md', 'design-intent.json', 'handoff/product-brief.json']) assert.doesNotMatch(readFileSync(at(f), 'utf8'), bad, f);
+});

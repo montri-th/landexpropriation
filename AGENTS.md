@@ -1,0 +1,40 @@
+# CityMETER Land Expropriation — rules for whoever changes this repository
+
+Read `PRODUCT_STATEMENT.md` and `DATA_METHOD.md` before changing what the first screen argues or how a number is counted.
+
+## Words that must not drift
+
+- A zone is a **survey zone** (เขตสำรวจ). Never write that land inside it was expropriated, and never call a drafted line the legal boundary. The limits line stays in every decree's panel.
+- A term is a **date** computed on the reader's day in Thailand (`js/model.js` `termOf`), never a stored or legal status. From the anniversary on, a decree is past its term.
+- A decree without a line is listed and linked, never drawn or guessed. A sheet that cannot be read says so; it is never 0.
+- Every number states its dataset, source, date and boundary somewhere on the same screen.
+
+## The check view is a contract
+
+An open decree lays three things in one picture: the drafted line, the gazette's printed map, today's roads.
+
+- While the printed map is on, only that decree's line is drawn, thin, without a halo and in one colour whatever its kind (`CHECK_TOKEN`, the red ink of the categorical set), so it stands apart from the dark ink and the blue roads and the printed boundary stays visible under it.
+- `draft` is the line as first placed; `aligned` is the same line after the whole sheet was moved onto the roads. Aligning never redraws a line. The version not chosen stays on the ground as a dashed line.
+- A sheet's picture and its line share one placement (`corners`, `alignedCorners` in `data/boundaries.json`). Never move one without the other.
+- Pictures hold the map frame only: no legend block and no signatures. Check new sheets by eye before adding them.
+
+## Map
+
+- Layer order, bottom to top: province frames, printed map, today's roads, survey fill, dashed version, halo, line, hit area, building massing, 3D walls, check points, labels. New layers go through `beforeId`.
+- Walls say one thing: tall = within its term. Their height follows the zoom and is never a measure. Colour = the kind of project (LDS categorical series), always beside its word.
+- The distance from the roads uses the exact 41-sample LDS `confidence` table, the same HEX on both themes, on a log scale from 10 to 1,000 m. Do not interpolate, invert or fade it.
+- Texture memory: at most 18 sheets at a time (5 on a phone), and none narrower than 110 px on screen.
+
+## Family
+
+- `js/shell/`, `navigation.css`, `trend.css` and the control glyphs are the shared `citymeter-shell`: the same bytes in every demo (`js/shell/manifest.json`, `tests/shell.test.js`). Change them everywhere at once or not at all.
+- The page writes dynamic text in its own language with `L(thai, english)` (`js/words.js`); fixed text of `index.html` needs an entry in `js/lang-en.js`. `window.__citymeterI18n.missing` must stay empty.
+- One version in `package.json`, `design-intent.json` and `handoff/product-brief.json`; one cache tag in `index.html` (`node scripts/stamp-version.mjs YYYYMMDD-rN`).
+
+## Files that may be committed
+
+Public data only. No spreadsheet exports, no private document links or ids, no local paths, no names of private systems. `scripts/build-data.py` stops when it finds one in `data/`.
+
+## Before a release
+
+`npm test`, then open the page at 1440 px and 393 px, light and dark, Thai and English: the overview, a one-sheet decree, a many-sheet decree, an old decree with check points, one without a line. After publishing, `npm run verify:live`.

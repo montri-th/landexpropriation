@@ -1,0 +1,31 @@
+{
+ "artifact": "CityMETER Land Expropriation — 3D map of the survey zones set by royal decrees on land to be expropriated, with the gazette's printed maps laid on today's roads",
+ "productVersion": "0.1.0",
+ "updatedOn": "2026-12-23",
+ "ldsVersion": "0.9.7",
+ "release": "v0.9.7-owner.1",
+ "revision": "standalone-0.9.7-r1",
+ "colorSetId": "color-srgb-10",
+ "baseDocumentSha256": "d3085cbc0a50195f1cbf0c77b1d77c0d19b84364daf2948eb367348d65432d96",
+ "layoutReference": "the CityMETER map layout of Transit and Road: header 48 px, full map, right panel, collapsible chart tray, bottom sheet on a phone",
+ "fontRoles": {
+  "body": "Bai Jamjuree 400/600",
+  "thaiHeadings": "IBM Plex Sans Thai Looped 700",
+  "latinHeadings": "Arvo 700",
+  "dataAndMetrics": "JetBrains Mono 400; tabular numerals"
+ },
+ "colors": {
+  "applied": "assets/theme.css — foundation pairs, map roles, states, categorical series 1–10 (fill and ink); --basemap-* and --scene-* are context tokens, never data",
+  "analytical": "js/scales.js — confidence (metres a printed sheet sits from today's roads: exact 41-sample LUT, log steps from 10 to 1,000 m, fewer metres = later, darker sample; an unread sheet is hatched, never the pale end), identical HEX on both themes",
+  "kinds": "LDS categorical series: roads series-8, railways series-2, expressways series-1, water series-7, airports series-10, other series-9 — identity, resolved per theme, always beside the word"
+ },
+ "threeD": "a translucent curtain on every survey line; its height says one thing, printed in the legend: tall = the decree is still within its term, low = past its term or term not found. It is a display height that follows the zoom, never a measure",
+ "firstAha": "the number of decrees still within their term on the reader's day, the province named most, and the next one to end",
+ "checkView": "an open decree lays three things in one picture: the drafted line (thin, no halo, series-1-ink whatever its kind), the gazette's printed ink (paper made transparent, one tone, light on the dark theme), and today's roads in the map's active colour; two switches on the map keep them in reach on a phone",
+ "states": {
+  "noLine": "said in words with a link to the gazette",
+  "unread": "hatched mark and “วัดไม่ได้”",
+  "partialData": "citymeter:partial notices"
+ },
+ "motion": "camera moves and hover lift only; none with prefers-reduced-motion"
+}
