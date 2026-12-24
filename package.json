@@ -1,9 +1,9 @@
 {
   "name": "citymeter-landexpropriation",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "CityMETER · Land Expropriation — 3D map of the survey zones set by Thailand's royal decrees on land to be expropriated: 1,817 decrees from the Royal Gazette, 277 drafted lines laid with the gazette's own printed map on today's roads, and how far each printed sheet sits from them",
+  "description": "CityMETER · Land Expropriation — before signing for roadside land: is the plot in an expropriation survey zone, which new road is coming and when, and how much traffic passes. 1,817 royal decrees, 277 drafted lines, yearly road maps 2014–2026, nine years of highway counts, and each gazette map laid on today's roads",
   "engines": {
     "node": ">=20.0.0"
   },

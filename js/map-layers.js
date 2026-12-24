@@ -63,19 +63,21 @@ export function installLines(map, features, {beforeId} = {}) {
   add({id: LINE_LAYERS.selected, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': cssVar('--map-selected-stroke', '#176B82'), 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.4, 11, 2, 16, 2.6]}});
   add({id: LINE_LAYERS.hit, type: 'line', source: LINE_SOURCE, filter: none, paint: {'line-color': '#000000', 'line-opacity': 0, 'line-width': 16}});
   let hovered = '';
-  function update({ids = null, version = 'aligned', selected = -1, checking = ''} = {}) {
+  function update({ids = null, version = 'aligned', selected = -1, checking = '', loud = null} = {}) {
     const shown = ['any', ['==', ['get', 'only'], 1], ['==', ['get', 'v'], version]], isSelected = ['==', ['get', 'sid'], selected];
     // While a line is checked against its printed map (`checking` = its colour then), no other line is drawn, and this one
     // is thin and without a halo, so the printed boundary stays visible under it.
     const inIds = checking && selected >= 0 ? isSelected : ids ? ['in', ['get', 'sid'], ['literal', [...ids]]] : true;
     const base = ['all', shown, inIds];
     map.setFilter(LINE_LAYERS.fill, ['all', shown, inIds, ['==', ['geometry-type'], 'Polygon']]);
-    map.setPaintProperty(LINE_LAYERS.fill, 'fill-opacity', selected >= 0 ? ['case', isSelected, checking ? 0.1 : 0.18, 0.05] : 0.14);
+    // `loud` = the decrees the map speaks of while none is open; the others stay as faint lines, still there to press.
+    const isLoud = loud ? ['in', ['get', 'sid'], ['literal', [...loud]]] : true;
+    map.setPaintProperty(LINE_LAYERS.fill, 'fill-opacity', selected >= 0 ? ['case', isSelected, checking ? 0.1 : 0.18, 0.05] : loud ? ['case', isLoud, 0.14, 0.03] : 0.14);
     for (const k of ['halo', 'line', 'hit']) map.setFilter(LINE_LAYERS[k], base);
     for (const [k, prop] of [['fill', 'fill-color'], ['line', 'line-color']]) map.setPaintProperty(LINE_LAYERS[k], prop, checking || ['get', 'color']);
     map.setPaintProperty(LINE_LAYERS.line, 'line-width', checking ? ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 2.4, 17, 3] : WIDTH(3.4, 2.1));
-    map.setPaintProperty(LINE_LAYERS.line, 'line-opacity', selected >= 0 ? ['case', isSelected, 1, 0.45] : 1);
-    map.setPaintProperty(LINE_LAYERS.halo, 'line-opacity', checking ? 0 : selected >= 0 ? ['case', isSelected, 0.9, 0.25] : 0.8);
+    map.setPaintProperty(LINE_LAYERS.line, 'line-opacity', selected >= 0 ? ['case', isSelected, 1, 0.45] : loud ? ['case', isLoud, 1, 0.35] : 1);
+    map.setPaintProperty(LINE_LAYERS.halo, 'line-opacity', checking ? 0 : selected >= 0 ? ['case', isSelected, 0.9, 0.25] : loud ? ['case', isLoud, 0.8, 0.15] : 0.8);
     map.setFilter(LINE_LAYERS.other, selected >= 0 ? ['all', isSelected, ['!=', ['get', 'only'], 1], ['!=', ['get', 'v'], version]] : none);
     hovered = '';
     map.setFilter(LINE_LAYERS.selected, none);
@@ -217,8 +219,8 @@ export function installAreaLabels(map, container, {onSelect, reservedBottom = ()
       button.innerHTML = `<span class="label-name"></span><span class="label-count data-number" aria-hidden="true"></span>`;
       button.querySelector('.label-name').textContent = a.name;
       button.querySelector('.label-count').textContent = String(a.count);
-      button.setAttribute('aria-label', `${a.name}: ${a.count} ${unit} ${verb}`);
-      button.title = `${a.name} · ${a.count} ${unit}`;
+      button.setAttribute('aria-label', `${a.name}: ${a.count} ${a.unit || unit} ${verb}`);
+      button.title = `${a.name} · ${a.count} ${a.unit || unit}`;
       button.setAttribute('aria-pressed', String(a.id === selectedId));
       button.onclick = () => onSelect?.(a.id);
       const center = a.labelPoint || (a.feature ? featureBounds(a.feature, LngLatBounds).getCenter().toArray() : [a.longitude, a.latitude]);

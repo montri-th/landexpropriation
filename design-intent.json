@@ -1,6 +1,6 @@
 {
  "artifact": "CityMETER Land Expropriation — 3D map of the survey zones set by royal decrees on land to be expropriated, with the gazette's printed maps laid on today's roads",
- "productVersion": "0.3.0",
+ "productVersion": "0.4.0",
  "updatedOn": "2026-12-24",
  "ldsVersion": "0.9.7",
  "release": "v0.9.7-owner.1",
@@ -19,8 +19,8 @@
   "analytical": "js/scales.js — confidence (metres a printed sheet sits from today's roads: exact 41-sample LUT, log steps from 10 to 1,000 m, fewer metres = later, darker sample; an unread sheet is hatched, never the pale end), identical HEX on both themes",
   "kinds": "LDS categorical series: roads series-8, railways series-2, expressways series-1, water series-7, airports series-10, other series-9 — identity, resolved per theme, always beside the word"
  },
- "threeD": "a translucent curtain on every survey line; its height says one thing, printed in the legend: tall = the decree is still within its term, low = past its term or term not found. It is a display height that follows the zoom, never a measure",
- "firstAha": "the number of decrees still within their term on the reader's day, the province named most, and the next one to end",
+ "threeD": "a translucent curtain on the survey lines; its height says one thing, printed in the legend: for branches tall = the road is being built and low = no building in sight, the other zones stay as faint lines; for the other readers tall = the decree is within its term. It is a display height that follows the zoom, never a measure",
+ "firstAha": "for whoever opens branches (the default reader): of the new-road zones where building was seen, how many had a road within four years, beside the zones without it, and how many roads are being built now; for the other readers, the decrees still within their term on the reader's day, and how often a project was decreed again",
  "checkView": "an open decree lays three things in one picture: the drafted line (thin, no halo, series-1-ink whatever its kind), the gazette's printed ink (paper made transparent, one tone, light on the dark theme), and today's roads in the map's active colour; two switches on the map keep them in reach on a phone",
  "reachView": "the subdistricts a decree names: one mark each in the panel (filled = the line reaches it), frames on the map when asked for (solid = reached, dashed and lightly filled = not reached), all in series-5-ink, apart from the red line, the blue roads and the dark ink",
  "states": {
@@ -30,5 +30,8 @@
   "partialLine": "a line that follows only part of the printed outline says so in words beside its reading",
   "placedByRoads": "a map without a grid shows two distances of today’s road along the zone, before and after that road helped the fit, and who accepted the place"
  },
- "motion": "camera moves and hover lift only; none with prefers-reduced-motion"
+ "motion": "camera moves and hover lift only; none with prefers-reduced-motion",
+ "readers": "four roles in one row of chips (branches, buying land, collateral, local government); a role changes the first finding, the order of the panel, what the map speaks of and the suggestions before signing, never a measured figure",
+ "landCheck": "a typed or pressed point: a pin, a dotted line with the metres to the nearest zone, and a verdict in words (inside, at the edge, outside, none drawn within 2 km); inside takes the danger surface, at the edge the pending one, outside a neutral one; never the word clear",
+ "lookAhead": "shares are bars of ink on a neutral track with “17 of 18” in figures; yearly road presence is fourteen small tracks filled from below, outlined tone before the decree; traffic is a line of nine counts on a zero baseline and a range in figures; no analytical scale is used for any of them"
 }
