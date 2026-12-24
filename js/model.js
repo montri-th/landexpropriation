@@ -6,11 +6,13 @@
  *   term     — computed on the reader's day from the decree's own term (`end` = the anniversary of the day it took
  *              effect): `within` before that day, `past` from that day on, `unknown` where the data holds no term. It is
  *              a date, not a legal status; the legal status is always confirmed with the agency.
- *   line     — a drafted survey line exists (238 decrees) or not; a decree without one is listed, never drawn.
+ *   line     — a drafted survey line exists (277 decrees) or not; a decree without one is listed, never drawn.
  *   placing  — how far the printed map sits from today's roads (metres). `read`: the map's ink laid on today's road lines,
  *              null when the sheet holds too few roads to read, never 0. A line placed by crossings has held-out check
- *              points too (`checks`: how many, their RMS, the largest). `off` is the one shown first: the ink reading,
- *              else the check points' RMS; `offBy` says which.
+ *              points too (`checks`: how many, their RMS, the largest). An old map with no grid is placed by the
+ *              directions of all its roads (`zone`: who accepted the place, how clear it was); it is read on today's
+ *              road inside the zone, measured from the middle of the zone BEFORE that road helped the fit. `off` is the
+ *              one shown first: that reading or the ink's, else the check points' RMS; `offBy` says which.
  *   reach    — how many of the subdistricts the decree names the line reaches (`named`: how many, reached as drafted,
  *              reached after aligning; null when the data holds no list): a line that misses one is traced only in part
  *              or placed elsewhere, and this shows it where no road can.
@@ -19,7 +21,7 @@ import {PROVINCE_LIST, provinceByCode} from './provinces-list.js';
 import {decodePolyline} from './polyline.js';
 
 export {PROVINCE_LIST, provinceByCode};
-export const METHODS = Object.freeze(['agency', 'grid', 'roads']);
+export const METHODS = Object.freeze(['agency', 'grid', 'roads', 'bearing']);
 export const TERMS = Object.freeze(['within', 'past', 'unknown']);
 /** A reading above this many metres is worth a look before the line is used. */
 export const LOOK_M = 100;
@@ -64,7 +66,7 @@ export function decodeLines(raw) {
       return o;
     });
     const rms = r.checks?.[1] ?? null, off = r.read ?? (rms === null ? null : Math.round(rms));
-    return {...r, index, draft, aligned, sheets, off, offBy: r.read !== null ? 'ink' : rms !== null ? 'points' : ''};
+    return {...r, index, draft, aligned, sheets, off, offBy: r.read !== null ? (r.zone ? 'zone' : 'ink') : rms !== null ? 'points' : ''};
   });
 }
 

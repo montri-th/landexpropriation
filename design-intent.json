@@ -1,7 +1,7 @@
 {
  "artifact": "CityMETER Land Expropriation — 3D map of the survey zones set by royal decrees on land to be expropriated, with the gazette's printed maps laid on today's roads",
- "productVersion": "0.2.0",
- "updatedOn": "2026-12-23",
+ "productVersion": "0.3.0",
+ "updatedOn": "2026-12-24",
  "ldsVersion": "0.9.7",
  "release": "v0.9.7-owner.1",
  "revision": "standalone-0.9.7-r1",
@@ -26,7 +26,9 @@
  "states": {
   "noLine": "said in words with a link to the gazette",
   "unread": "hatched mark and “วัดไม่ได้”",
-  "partialData": "citymeter:partial notices"
+  "partialData": "citymeter:partial notices",
+  "partialLine": "a line that follows only part of the printed outline says so in words beside its reading",
+  "placedByRoads": "a map without a grid shows two distances of today’s road along the zone, before and after that road helped the fit, and who accepted the place"
  },
  "motion": "camera moves and hover lift only; none with prefers-reduced-motion"
 }

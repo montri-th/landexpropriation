@@ -9,7 +9,7 @@
  * expropriated, a drafted line is never called the legal boundary, and a term that has run out is a date, not a status.
  * A value comes with its unit, its date and its source, or not at all; a missing one says so in words.
  */
-import {L, esc, num, dateText, provinceName, metresText, methodName, termName, termSentence, TERM_TONE, kindSwatch, nameHtml, link, plural} from './words.js';
+import {L, esc, num, dec, dateText, provinceName, metresText, methodName, termName, termSentence, TERM_TONE, kindSwatch, nameHtml, link, plural} from './words.js';
 import {readColor} from './scales.js';
 import {daysBetween, heading, versionOf, reachOf, distanceOf, LOOK_M, REACH_M} from './model.js';
 
@@ -56,11 +56,12 @@ const shortSection = ({short}) => (short.only && short.count ? `<section class="
   <ol class="decree-list">${short.list.map(({d, line, named, reached}) => decreeRow(d, line, {sub: d.provinces.map(provinceName).join(' · '), value: `<b class="data-number">${num(reached)}/${num(named)}</b>`})).join('')}</ol></section>` : '');
 
 function checkSection({yard, far, short}) {
-  const g = yard.grid, a = yard.aligned;
-  const rows = [['grid', g.median, g.over100, g.read], ['aligned', a.median, a.over100, a.tested], ['roads', yard.points.median, yard.points.over100, yard.points.read], ['agency', yard.agency.median, yard.agency.over100, yard.agency.read]];
+  const g = yard.grid, a = yard.aligned, b = yard.bearing;
+  const rows = [['grid', g.median, g.over100, g.read], ['aligned', a.median, a.over100, a.tested], ['roads', yard.points.median, yard.points.over100, yard.points.read], ['bearing', b.median, b.over100, b.read], ['agency', yard.agency.median, yard.agency.over100, yard.agency.read]];
   return `<section class="panel-section" aria-labelledby="check-title"><div class="section-heading"><h3 id="check-title">${L('เส้นร่างวางตรงแค่ไหน', 'How well the drafts are placed')}</h3><span class="hint">${L(`ค่ากลาง · เกิน ${LOOK_M} ม.`, `median · over ${LOOK_M} m`)}</span></div>
     <ul class="method-list">${rows.map(([k, m, over, n]) => `<li>${readChip(m)}<span>${esc(methodName(k))}</span><b class="data-number">${esc(metresText(m))}</b><b class="data-number is-second">${num(Math.round((over / n) * 100))}%</b></li>`).join('')}</ul>
     <p class="subtle">${esc(L(`แผนที่ที่วางด้วยตารางพิกัดที่พิมพ์ห่างถนนเกิน ${LOOK_M} ม. ${num(g.over100)} จาก ${num(g.read)} แผ่น เมื่อจัดทั้งแผ่นตามถนนแล้ว ${num(a.tested)} แผ่นที่ทดสอบไม่เกิน ${LOOK_M} ม.`, `${num(g.over100)} of ${num(g.read)} sheets placed by their printed grid sit over ${LOOK_M} m from the roads. After aligning the whole sheet to the roads, none of the ${num(a.tested)} sheets tested does.`))}</p>
+    <p class="subtle">${esc(L(`แผนที่เก่าที่ไม่มีตารางพิกัดใช้ทิศของถนนทั้งแผ่นแทน ทดลอง ${num(b.tried)} ฉบับ วางได้ ${num(b.decrees)} ฉบับ`, `Old maps without a grid are placed by the directions of their roads instead: ${num(b.decrees)} of the ${num(b.tried)} tried`))}</p>
     <button type="button" class="btn quiet" data-action="open-chart" data-id="method">${L('เทียบวิธีวางเส้นทุกแผ่น', 'Compare every sheet')}</button>
     ${short.checked && !short.only ? `<h4 class="subhead">${L('เส้นครอบคลุมพื้นที่ที่ พ.ร.ฎ. ระบุแค่ไหน', 'Do the lines cover the places named')}</h4>
     <div class="cover-track" role="img" aria-label="${esc(L(`ไปถึงทุกแห่ง ${num(short.checked - short.count)} จาก ${num(short.checked)} ฉบับ`, `${num(short.checked - short.count)} of ${num(short.checked)} reach every place`))}"><i style="width:${(((short.checked - short.count) / short.checked) * 100).toFixed(1)}%"></i></div>
@@ -130,22 +131,35 @@ function reachHtml(d, line, v, {places, placesOn}) {
     <button type="button" class="btn quiet" data-action="toggle-places" aria-pressed="${Boolean(placesOn)}">${placesOn ? L('ซ่อนกรอบบนแผนที่', 'Hide their frames') : L('ดูกรอบบนแผนที่', 'Show their frames on the map')}</button></div>`;
 }
 
+/** A line placed by the directions of the roads: how far today's road in the zone sits from its middle, before and after that road helped. */
+export function zoneSentence(line) {
+  if (!Number.isFinite(line.read)) return L('ยังไม่มีถนนปัจจุบันวิ่งไปตามเขตนี้ จึงยังวัดระยะห่างไม่ได้', 'No road of today runs along this zone yet, so the distance cannot be measured');
+  const was = metresText(line.read);
+  return line.zone.used ? L(`ถนนปัจจุบันวิ่งไปตามเขต ห่างกึ่งกลางเขต ${metresText(line.zone.after)} (ห่าง ${was} ก่อนใช้ถนนนี้ช่วยจัด)`, `Today’s road runs along the zone, ${metresText(line.zone.after)} from its middle (${was} before that road helped the fit)`)
+    : L(`ถนนปัจจุบันวิ่งไปตามเขต ห่างกึ่งกลางเขต ${was} โดยไม่ได้ใช้ถนนนี้ตอนวาง`, `Today’s road runs along the zone, ${was} from its middle, and was not used to place it`);
+}
+/** Who accepted the place of such a line. */
+const acceptedBy = z => ({program: L(`โปรแกรมรับเอง ตรงกับถนนมากกว่าจุดรองลงมา ${dec(z.lead)} เท่า`, `The program: ${dec(z.lead)} times the match of the next best place`),
+  eye: L('โปรแกรมเสนอ แล้วยืนยันด้วยตา', 'Proposed by the program, confirmed by eye'), hand: L('วางด้วยมือจากถนนที่ระบุได้บนแผนที่', 'By hand, on roads that can be named on the map')}[z.by]);
+
 function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetIndex, places, placesOn}) {
   const v = versionOf(line, version), multi = line.sheets.length > 1, reads = line.sheets.filter(s => Number.isFinite(s.read));
   const worst = reads.length ? reads.reduce((a, b) => (b.read > a.read ? b : a)) : null;
-  const head = multi
+  const head = line.zone ? zoneSentence(line) : multi
     ? (worst ? L(`${num(line.sheets.length)} แผ่น วัดได้ ${num(reads.length)} แผ่น ห่างถนนจริงมากสุด ${metresText(worst.read)} (หน้า ${worst.page})`, `${num(line.sheets.length)} sheets, ${num(reads.length)} readable; the farthest sits ${metresText(worst.read)} off today’s roads (page ${worst.page})`) : L(`${num(line.sheets.length)} แผ่น ยังวัดระยะห่างไม่ได้`, `${num(line.sheets.length)} sheets, none readable`))
     : line.offBy === 'points' ? L(`จุดตรวจ ${num(line.checks[0])} จุดห่างจากถนนจริง ${metresText(line.off)} (RMS) มากสุด ${metresText(Math.round(line.checks[2]))}`, `${num(line.checks[0])} check points sit ${metresText(line.off)} off today’s roads (RMS), ${metresText(Math.round(line.checks[2]))} at most`)
       : readingSentence(line.sheets[0], v === 'aligned');
   const held = (checks || []).filter(c => c[4]), fit = (checks || []).filter(c => !c[4]);
   const facts = [];
   facts.push([L('วิธีวางเส้น', 'Placed by'), esc(methodName(line.method))]);
+  if (line.zone) facts.push([L('รับตำแหน่ง', 'Accepted by'), esc(acceptedBy(line.zone))]);
   if (line.method === 'grid' && Number.isFinite(line.gridfit)) facts.push([L('อ่านตาราง', 'Grid reading'), esc(L(`คลาด ${metresText(line.gridfit)} จากตัวเลขที่พิมพ์`, `${metresText(line.gridfit)} from the printed figures`))]);
   if (held.length) facts.push([L('จุดตรวจ', 'Held-out points'), esc(L(`${num(held.length)} จุด ห่าง ${held.map(c => metresText(Math.round(c[5]))).join(' · ')}`, `${num(held.length)}: ${held.map(c => metresText(Math.round(c[5]))).join(' · ')} off`))]);
   if (fit.length) facts.push([L('จุดที่ใช้วาง', 'Points used'), esc(L(`${num(fit.length)} จุด`, num(fit.length)))]);
   return `<section class="check-card" aria-labelledby="check-card-title"><div class="check-head">${readChip(line.off)}<div><h3 id="check-card-title">${L('ตรวจเส้นกับแผนที่ต้นฉบับ', 'Check the line against the printed map')}</h3><p>${esc(head)}</p></div></div>
     ${line.aligned ? `<div class="series-switch" role="group" aria-label="${esc(L('เลือกเส้นที่แสดง', 'Choose the line shown'))}"><button type="button" class="series-button" data-action="version" data-id="aligned" aria-pressed="${v === 'aligned'}">${L('จัดตามถนนแล้ว', 'Aligned to roads')}</button><button type="button" class="series-button" data-action="version" data-id="draft" aria-pressed="${v === 'draft'}">${L('ร่างเดิม', 'As drafted')}</button></div>
       <p class="hint">${esc(v === 'aligned' ? L('เส้นประคือร่างเดิม ทั้งแผ่นถูกเลื่อนให้ถนนที่พิมพ์ตรงกับถนนจริง รูปเส้นไม่ถูกวาดใหม่', 'The dashed line is the draft. The whole sheet was moved so its printed roads meet today’s; the line was not redrawn.') : L('เส้นประคือตำแหน่งหลังจัดตามถนน', 'The dashed line is where it lies after aligning to the roads'))}</p>` : ''}
+    ${line.partial ? `<p class="subtle">${esc(L('เส้นนี้ลอกมาเพียงบางช่วงของเขต ยังไม่ครบวง', 'This line follows only part of the zone’s outline so far'))}</p>` : ''}
     ${line.note ? `<p class="subtle">${esc(L(line.note[0], line.note[1]))}</p>` : ''}
     ${reachHtml(d, line, v, {places, placesOn})}
     <label class="opacity"><span>${L('ความเข้มของแผนที่ต้นฉบับ', 'Printed map strength')}</span><input type="range" id="map-opacity" min="0" max="100" step="5" value="${Math.round(opacity * 100)}"${mapOn ? '' : ' disabled'}></label>

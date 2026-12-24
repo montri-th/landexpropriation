@@ -2,8 +2,9 @@
 """Build data/ for CityMETER · Land Expropriation.
 
 Inputs (one folder, never committed; receipts of every file go to data/build-report.json):
-  research-master.xlsx   export of the research master (tabs 01–26)
-  drafts.json            the drafted survey lines, their road-aligned twins, check points and sheet placements
+  research-master.xlsx   export of the research master (tabs 01–30)
+  drafts.json            the drafted survey lines, their road-aligned twins, check points and sheet placements;
+                         a line placed by the directions of the roads carries `zone` (who accepted the place, how clear it was)
   maps/*.webp            the printed map of each gazette page: paper transparent, north-up, Web Mercator
   yardstick.json         results of the road test (methods compared on one yardstick)
   places.json            the subdistricts each decree names, their frames, and how far the zone stays from each
@@ -32,7 +33,7 @@ def tab(name):
     return [dict(zip(head, r)) for r in it if any(c is not None for c in r)]
 
 T = {n: tab(n) for n in ('01_DECREES', '02_PROJECTS', '03_GEOMETRIES', '04_ADMIN_CROSSWALK', '12_GEOMETRY_QA', '14_DOCUMENT_INDEX',
-                         '15_LEGAL_REVIEW', '16_GIS_REVIEW', '17_PROJECT_INTELLIGENCE', '22_HISTORICAL_INVENTORY', '23_HISTORICAL_MAP_INDEX', '26_GEOREF_SCREEN', '11_PROVINCE_COVERAGE', '08_SOURCES')}
+                         '15_LEGAL_REVIEW', '16_GIS_REVIEW', '17_PROJECT_INTELLIGENCE', '22_HISTORICAL_INVENTORY', '23_HISTORICAL_MAP_INDEX', '26_GEOREF_SCREEN', '11_PROVINCE_COVERAGE', '08_SOURCES', '30_PILOT40_PLACEMENT')}
 drafts = {d['decree']: d for d in json.loads((SRC / 'drafts.json').read_text('utf-8'))}
 yard = json.loads((SRC / 'yardstick.json').read_text('utf-8'))
 provinces = json.loads((OUT / 'provinces.geojson').read_text('utf-8'))
@@ -125,6 +126,7 @@ hist = {r['decree_id']: r for r in T['22_HISTORICAL_INVENTORY']}
 screen = {r['decree_id']: r for r in T['26_GEOREF_SCREEN']}
 legal = {r['decree_id']: r for r in T['15_LEGAL_REVIEW']}
 intel = {r['decree_id']: r for r in T['17_PROJECT_INTELLIGENCE']}
+placed = {r['decree_id']: r for r in T['30_PILOT40_PLACEMENT'] if r['placement_result'] == 'placed'}
 places = collections.defaultdict(lambda: collections.OrderedDict())
 for r in T['04_ADMIN_CROSSWALK']:
     code = PROV.get(clean(r['province_name_th']) or '')
@@ -149,9 +151,27 @@ for r in T['16_GIS_REVIEW']:
     landmark[r['decree_id']] = [round(float(r['value_m'])), clean(r['finding_th'])]
 
 KINDS_DOC = {'boundary_decree': '', 'repeal': 'repeal', 'boundary_amendment': 'amend', 'rename_amendment': 'amend', 'corrigendum': 'corrigendum', 'non_spatial_context_decree': 'context', 'non_boundary_amendment': 'amend'}
-# What a reader must know about one map before trusting its printed grid.
+# What a reader must know about one map before trusting what is printed on it.
+OFF = lambda th, en: [f'พิกัดที่พิมพ์ริมกรอบคลาดจากตำแหน่งจริงราว {th}', f'The coordinates printed on its edge are about {en} off']
 NOTE = {'EXD-TH-0354': ['ละติจูดที่พิมพ์บนแผนที่นี้ต่ำกว่าตำแหน่งจริงราว 10.5 ลิปดา (19.5 กม.) ตรวจกับโรงเรียนและสถานพยาบาลที่พิมพ์ไว้ 5 แห่ง',
-                        'The latitudes printed on this map are about 10.5 minutes (19.5 km) too low, checked on five schools and health facilities printed on it']}
+                        'The latitudes printed on this map are about 10.5 minutes (19.5 km) too low, checked on five schools and health facilities printed on it'],
+        'EXD-TH-H124480A5A2F483': ['แถบมาตราส่วนที่พิมพ์ผิดราว 2 เท่า และพิกัดริมกรอบคลาดราว 1.7 กม. จึงวางจากทางหลวง 3 กับถนนไปท่าเรือ ความกว้างเขตที่พิมพ์ไว้มากกว่ารูปราว 2 เท่า ยังไม่สรุปว่าอย่างไหนถูก',
+                                   'The printed scale bar is off by about two times and the printed coordinates by about 1.7 km, so the sheet was placed on Highway 3 and the pier road. The printed widths are about twice those drawn; which is right is not settled'],
+        'EXD-TH-H3687F2B7B20478': ['แถบมาตราส่วนที่พิมพ์ผิด 2 เท่า จึงใช้สเกลจากพิกัดริมกรอบ', 'The printed scale bar is off by two times; the scale comes from the printed coordinates instead'],
+        'EXD-TH-H63C6C12A1EF21D': ['พิกัดที่พิมพ์ริมกรอบคลาดราว 770 ม. · แขวงจันทรเกษมที่ พ.ร.ฎ. ระบุไม่มีกรอบแยกในแหล่งขอบเขตที่ใช้ จึงตรวจไม่ได้',
+                                   'The coordinates printed on its edge are about 770 m off · Chan Kasem, named in the decree, has no frame of its own in the boundary source, so it cannot be checked'],
+        'EXD-TH-H72E9C1A8AF6335': OFF('870 ม.', '870 m'),
+        'EXD-TH-H7EA46E8CE8D805': ['มาตราส่วนที่พิมพ์ผิดราว 5 เท่า จึงวางจากทางแยก 6 จุด คลาดไม่เกิน 68 ม.', 'The printed scale is off by about five times, so the sheet was placed on six crossings, none more than 68 m off'],
+        'EXD-TH-H9B289A43AD623E': OFF('1.5 กม.', '1.5 km'),
+        'EXD-TH-HC41BAF6F72833B': ['พิกัดที่พิมพ์ริมกรอบคลาดราว 1.5 กม. และถนนเดิมที่พิมพ์ห่างจากแนวเขตราว 230 ม. จึงจัดตามถนนที่สร้างแล้วในเขต',
+                                   'The coordinates printed on its edge are about 1.5 km off and the older roads on it about 230 m, so it was aligned to the road since built inside the zone'],
+        'EXD-TH-HCF4BD3803372FA': ['เขตเป็นแถบคันกั้นน้ำแคบ ความกว้างบนแผนที่เป็นค่าประมาณ', 'The zone is a narrow dyke strip; its width on the map is approximate'],
+        'EXD-TH-HDAFDB17D285F89': ['แขวงจตุจักรที่ พ.ร.ฎ. ระบุไม่มีกรอบแยกในแหล่งขอบเขตที่ใช้ จึงตรวจไม่ได้', 'Chatuchak subdistrict, named in the decree, has no frame of its own in the boundary source, so it cannot be checked'],
+        'EXD-TH-HE44B252753F591': ['กรอบตำบลโพธิ์ในแหล่งขอบเขตที่ใช้อยู่ห่าง 2.3 กม. ทั้งที่แผนที่พิมพ์ชื่อไว้ข้างเขต อีกฉบับในตำบลเดียวกันก็ห่างราว 2.2 กม. จึงต้องตรวจกรอบก่อน',
+                                   'The frame of Pho subdistrict in the boundary source is 2.3 km away although the map prints its name beside the zone; another decree there is 2.2 km away too, so the frame needs checking first'],
+        'EXD-TH-HF82BBDDFA1F696': ['เขตเป็นแนวคลองชลประทาน เส้นบนแผนที่คือกึ่งกลางของคลองทุกสายที่ขีดหนา ไม่ใช่ขอบเขต', 'The zone follows irrigation canals: the lines are the middle of every canal drawn thick, not its edges'],
+        'EXD-TH-H50EB8340D0CB0B': OFF('770 ม.', '770 m'),
+        'EXD-TH-HDD86E22E1AC197': ['แปลงเล็กมาก เส้นหนาบนแผนที่กินพื้นที่ ความกว้างที่เห็นจึงเกินความกว้างที่พิมพ์', 'A very small plot: the thick printed line takes up room, so the zone looks wider than the printed width']}
 METHOD = {'mrta_linework': 'agency', 'gazette_map_manual': 'grid', 'gazette_map_manual_printed_utm_grid': 'grid', 'gazette_map_line_trace': 'grid',
           'gazette_map_osm_control': 'roads', 'gazette_image_to_osm_similarity': 'roads', 'gazette_image_to_osm_affine': 'roads'}
 
@@ -247,7 +267,8 @@ for r in order:
     place = {c: [[k, v] if v else [k] for k, v in e.items()] for c, e in places[d].items()}
     line = None
     if d in drafts:
-        g = drafts[d]; m = METHOD[q['method']]; s26 = screen.get(d) or {}; rg = geo[d]
+        g = drafts[d]; z = g.get('zone'); m = 'bearing' if z else METHOD[q['method']]; s26 = {} if z else screen.get(d) or {}; rg = geo.get(d) or {}
+        if bool(z) != (d in placed): sys.exit(f'{d}: the research master and the drafts disagree about its placement')
         twin = g['twin']
         def pack(o): return {'a': [[enc(ring) for ring in poly] for poly in o['polys']], 'l': [enc(l) for l in o['lines']]}
         pts = [c for poly in g['polys'] for ring in poly for c in ring] + [c for l in g['lines'] for c in l]
@@ -260,7 +281,7 @@ for r in order:
         reads = [s['read'] for s in g['sheets'] if s['read'] is not None]
         line = len(b_rows)
         b_rows.append({
-            'id': d, 'method': m, 'how': q['method'], 'draft': pack(g), 'aligned': pack(twin) if twin else None,
+            'id': d, 'method': m, 'how': 'road_directions' if z else q['method'], 'draft': pack(g), 'aligned': pack(twin) if twin else None,
             'box': [round(min(c[0] for c in both), 6), round(min(c[1] for c in both), 6), round(max(c[0] for c in both), 6), round(max(c[1] for c in both), 6)],
             'at': label_point(g['polys'], g['lines']), 'at2': label_point(twin['polys'], twin['lines']) if twin else None,
             'read': max(reads) if reads else None, 'readable': len(reads), 'sheets': sheets, 'moved': round(g['moved']) if g['moved'] is not None else None,
@@ -268,7 +289,10 @@ for r in order:
             'checks': [integer(s26.get('reference_check_count')), round(num(s26.get('check_rmse_m')), 1) if s26.get('check_rmse_m') not in (None, '') else None,
                        round(num(s26.get('check_max_m')), 1) if s26.get('check_max_m') not in (None, '') else None],
             'gridfit': round(num(rg['rmse_m']), 1) if m == 'grid' and rg['rmse_m'] not in (None, '') else None,
-            'note': NOTE.get(d), 'landmark': landmark.get(d) if m != 'roads' else None, 'state': q['qa_disposition'], 'pdf': str(q['pdf_page']),
+            'note': NOTE.get(d), 'landmark': landmark.get(d) if m in ('agency', 'grid') else None, 'state': 'placed' if z else q['qa_disposition'], 'pdf': str(placed[d]['map_pages'] if z else q['pdf_page']),
+            # placed by road directions: who accepted the place, how many times clearer it was than the next one, and how far today's road in the zone lies from its middle after the fit
+            'zone': z and {'by': z['by'], 'lead': z['lead'], 'after': z['after'], 'used': int(z['used'])},
+            'partial': int(s26.get('native_geometry_status') == 'draft_map_native_partial_stroke'),
         })
         if g['controls']:
             checks[d] = [[round(c[0], 6), round(c[1], 6), round(c[2], 6), round(c[3], 6), c[4], c[5], clean(c[6])] for c in g['controls']]
@@ -289,11 +313,11 @@ for b in b_rows:
             u = P['units'][code]; unit_at[code] = len(units); units.append([code, u['name'], u['district'], u['at'], [enc(r, 1e5) for r in u['rings']]])
     place_rows[b['id']] = [[unit_at[c], a, z] for c, a, z in v]
 def reach(keep, i): v = [b['named'] for b in b_rows if b['named'] and keep(b)]; return {'n': len(v), 'all': sum(x[i] == x[0] for x in v)}
-yard['places'] = {'grid': reach(lambda b: b['method'] == 'grid', 1), 'aligned': reach(lambda b: b['method'] == 'grid' and b['aligned'], 2), 'roads': reach(lambda b: b['method'] == 'roads', 1), 'agency': reach(lambda b: b['method'] == 'agency', 1),
+yard['places'] = {'grid': reach(lambda b: b['method'] == 'grid', 1), 'aligned': reach(lambda b: b['method'] == 'grid' and b['aligned'], 2), 'roads': reach(lambda b: b['method'] == 'roads', 1), 'bearing': reach(lambda b: b['method'] == 'bearing', 1), 'agency': reach(lambda b: b['method'] == 'agency', 1),
                   'best': {'n': len(place_rows), 'short': sum((b['named'][1] if b['named'][2] is None else b['named'][2]) < b['named'][0] for b in b_rows if b['named'])}, 'reachM': REACH}
 
 if len(rows) != 1817: sys.exit(f'expected 1,817 decrees, found {len(rows)}')
-if len(b_rows) != 238: sys.exit(f'expected 238 drafted lines, found {len(b_rows)}')
+if len(b_rows) != 277: sys.exit(f'expected 277 drafted lines, found {len(b_rows)}')
 
 # ---------- the 26 decrees whose term is reviewed by hand ----------
 review = {}
@@ -330,13 +354,13 @@ trend = {
 mapped = [r for r in rows if r[14] is not None]
 main_doc = {
     'meta': {
-        'schema': 'citymeter-landexpropriation/1', 'asOf': '2026-12-19', 'indexThrough': '2026-12-18', 'builtFrom': {'file': 'research-master.xlsx', 'sha256': MASTER_SHA, 'modified': '2026-12-23T15:50+07:00'},
-        'counts': {'decrees': len(rows), 'lines': len(b_rows), 'areas': sum(b['closed'] for b in b_rows), 'sheets': sum(len(b['sheets']) for b in b_rows), 'aligned': sum(b['aligned'] is not None for b in b_rows),
+        'schema': 'citymeter-landexpropriation/1', 'asOf': '2026-12-19', 'indexThrough': '2026-12-18', 'builtFrom': {'file': 'research-master.xlsx', 'sha256': MASTER_SHA, 'modified': '2026-12-24T03:03+07:00'},
+        'counts': {'decrees': len(rows), 'lines': len(b_rows), 'areas': sum(b['closed'] for b in b_rows), 'sheets': sum(len(b['sheets']) for b in b_rows), 'aligned': sum(b['aligned'] is not None for b in b_rows), 'partial': sum(b['partial'] for b in b_rows),
                    'withTerm': sum(r[6] is not None for r in rows), 'provinces': len({c for r in rows for c in r[9]}), 'firstYear': min(r[3] for r in rows)[:4]},
         'yardstick': yard,
         'sources': [
             {'id': 'gazette', 'th': 'ราชกิจจานุเบกษา สำนักเลขาธิการคณะรัฐมนตรี', 'en': 'Royal Gazette, Secretariat of the Cabinet', 'url': 'https://ratchakitcha.soc.go.th/', 'use': 'ตัวบทและแผนที่ท้าย พ.ร.ฎ.', 'checked': '2026-12-23'},
-            {'id': 'master', 'th': 'ทะเบียนวิจัย CityMETER Land Expropriation', 'en': 'CityMETER Land Expropriation research master', 'url': None, 'use': 'รายการฉบับ วันที่ อายุ หน่วยงาน พื้นที่ และเส้นร่าง', 'checked': '2026-12-23'},
+            {'id': 'master', 'th': 'ทะเบียนวิจัย CityMETER Land Expropriation', 'en': 'CityMETER Land Expropriation research master', 'url': None, 'use': 'รายการฉบับ วันที่ อายุ หน่วยงาน พื้นที่ และเส้นร่าง', 'checked': '2026-12-24'},
             {'id': 'mrta', 'th': 'การรถไฟฟ้าขนส่งมวลชนแห่งประเทศไทย', 'en': 'Mass Rapid Transit Authority of Thailand', 'url': 'https://prd.mrta.co.th/', 'use': 'แนวเขตของ 7 ฉบับที่ รฟม. เผยแพร่เป็นเส้น', 'checked': '2026-12-19'},
             {'id': 'roads', 'th': 'แนวถนนอ้างอิง: กรมทางหลวง กรมทางหลวงชนบท การทางพิเศษฯ กทม. และ OpenStreetMap', 'en': 'Reference roads: DOH, DRR, EXAT, BMA and OpenStreetMap', 'url': 'https://montri-th.github.io/road/', 'use': 'วัดและจัดตำแหน่งแผนที่', 'checked': '2026-12-06'},
             {'id': 'provinces', 'th': 'OpenGISData-Thailand (CC BY 4.0)', 'en': 'OpenGISData-Thailand (CC BY 4.0)', 'url': 'https://github.com/chingchai/OpenGISData-Thailand', 'use': 'กรอบจังหวัด แขวง และตำบล', 'checked': P['meta']['read']},

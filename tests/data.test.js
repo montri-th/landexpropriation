@@ -11,18 +11,19 @@ const decrees = decodeDecrees(data, '2026-12-23'), lines = decodeLines(raw);
 const THAILAND = [97.2, 5.5, 105.8, 20.6];
 const inside = ([x, y]) => x > THAILAND[0] && x < THAILAND[2] && y > THAILAND[1] && y < THAILAND[3];
 
-test('1,817 decrees, 238 lines, 348 sheets, and the page’s counts say so', () => {
+test('1,817 decrees, 277 lines, 388 sheets, and the page’s counts say so', () => {
   assert.equal(decrees.length, 1817);
   assert.equal(new Set(decrees.map(d => d.id)).size, 1817);
-  assert.equal(lines.length, 238);
-  assert.equal(lines.reduce((n, l) => n + l.sheets.length, 0), 348);
+  assert.equal(lines.length, 277);
+  assert.equal(lines.reduce((n, l) => n + l.sheets.length, 0), 388);
   const c = data.meta.counts;
-  assert.deepEqual([c.decrees, c.lines, c.areas, c.sheets, c.aligned], [1817, 238, lines.filter(l => l.closed).length, 348, lines.filter(l => l.aligned).length]);
+  assert.deepEqual([c.decrees, c.lines, c.areas, c.sheets, c.aligned], [1817, 277, lines.filter(l => l.closed).length, 388, lines.filter(l => l.aligned).length]);
+  assert.equal(c.partial, lines.filter(l => l.partial).length);
 });
 
 test('every line belongs to one decree and the other way round', () => {
   const drawn = decrees.filter(d => d.line != null);
-  assert.equal(drawn.length, 238);
+  assert.equal(drawn.length, 277);
   for (const d of drawn) assert.equal(lines[d.line].id, d.id);
 });
 
@@ -90,7 +91,7 @@ test('the line lies on its own printed map', () => {
 });
 
 test('the comparison of methods counts the sheets that are in the data', () => {
-  const y = data.meta.yardstick, n = {agency: [0, 0, 0], grid: [0, 0, 0], roads: [0, 0, 0]};
+  const y = data.meta.yardstick, n = {agency: [0, 0, 0], grid: [0, 0, 0], roads: [0, 0, 0], bearing: [0, 0, 0]};
   for (const l of lines) { n[l.method][0]++; for (const s of l.sheets) { n[l.method][1]++; if (s.read !== null) n[l.method][2]++; } }
   for (const k of Object.keys(n)) {
     assert.deepEqual([y[k].decrees, y[k].sheets, y[k].read], n[k], k);
@@ -101,6 +102,26 @@ test('the comparison of methods counts the sheets that are in the data', () => {
   assert.deepEqual([y.points.read, y.points.dots.length, y.points.over100], [points.length, points.length, points.filter(l => l.checks[1] > 100).length]);
   assert.equal(y.leftDots.length, y.aligned.tested);
   assert.equal(y.aligned.sheets, lines.flatMap(l => l.sheets).filter(s => s.alignedCorners).length);
+});
+
+test('lines placed by the directions of the roads say who accepted them, and what the road in the zone read before it helped', () => {
+  const y = data.meta.yardstick.bearing, rows = lines.filter(l => l.method === 'bearing'), by = {program: 0, eye: 0, hand: 0};
+  assert.deepEqual([rows.length, y.tried], [39, 40]);
+  for (const l of lines) assert.equal(Boolean(l.zone), l.method === 'bearing', l.id);
+  for (const l of rows) {
+    by[l.zone.by]++;
+    assert.ok(!l.aligned && l.checks.every(c => c === null) && l.gridfit === null, `${l.id}: one version, no grid and no check points`);
+    assert.equal(l.offBy, l.read === null ? '' : 'zone', l.id);
+    assert.equal(l.zone.lead === null, l.zone.by === 'hand', `${l.id}: a place found by hand has no runner-up`);
+    if (l.zone.by === 'program') assert.ok(l.zone.lead >= 1.4, `${l.id}: ${l.zone.lead}`);
+    // The road that helped the fit is reported before and after; a road that did not help is reported once.
+    assert.equal(l.zone.after !== null, Boolean(l.zone.used), l.id);
+    if (l.zone.used) assert.ok(l.read !== null && l.zone.after >= 0 && l.zone.after <= y.after.max, l.id);
+    for (const s of l.sheets) assert.ok(s.evidence === null || s.evidence === 'zone', l.id);
+  }
+  assert.deepEqual(by, y.by);
+  assert.deepEqual(rows.filter(l => !l.closed).map(l => l.id), ['EXD-TH-HF82BBDDFA1F696'], 'every zone is an area but one, drawn on the map as a net of canals');
+  assert.deepEqual([y.decoys > 300, y.decoysPassed, y.unseenPassed === y.unseenRight], [true, 0, true], 'no wrong area was ever accepted');
 });
 
 test('check points belong to drawn decrees', () => {
@@ -131,8 +152,8 @@ test('named subdistricts: every list belongs to a drawn decree, its counts agree
     }
   }
   const y = data.meta.yardstick.places, short = lines.filter(l => fallsShort(l));
-  assert.deepEqual([y.best.n, y.best.short], [170, short.length]);
-  assert.equal(short.length, 20);
+  assert.deepEqual([y.best.n, y.best.short], [200, short.length]);
+  assert.equal(short.length, 21);
 });
 
 test('the map whose printed latitudes are wrong: 19.5 km between its two places, and only the corrected one reaches its subdistrict', () => {

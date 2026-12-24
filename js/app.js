@@ -378,7 +378,7 @@ function renderTable() {
       <td>${kindSwatch(d.kind)} ${esc(L(k.th, k.en))}</td><td>${esc(d.provinces.map(provinceName).join(' · ') || '—')}</td><td>${esc(a ? L(a.th, a.en) : '—')}</td>
       <td class="nowrap">${esc(dateText(d.date))}</td><td class="nowrap">${d.end ? `${esc(dateText(d.end))}<small>${esc(termName(d.term))}</small>` : '—'}</td>
       <td>${line ? esc(methodName(line.method)) : esc(L('ยังไม่มีเส้น', 'No line yet'))}</td>
-      <td class="nowrap">${line ? (c ? `<i class="read-chip" style="background:${c.fill}" aria-hidden="true"></i><span class="data-number">${esc(metresText(line.off))}</span>${line.offBy === 'points' ? `<small>${esc(L('จุดตรวจ (RMS)', 'check points (RMS)'))}</small>` : ''}` : esc(L('วัดไม่ได้', 'not readable'))) : '—'}</td>
+      <td class="nowrap">${line ? (c ? `<i class="read-chip" style="background:${c.fill}" aria-hidden="true"></i><span class="data-number">${esc(metresText(line.off))}</span>${line.offBy === 'points' ? `<small>${esc(L('จุดตรวจ (RMS)', 'check points (RMS)'))}</small>` : line.offBy === 'zone' ? `<small>${esc(L('ถนนที่วิ่งไปตามเขต', 'road along the zone'))}</small>` : ''}` : esc(L('วัดไม่ได้', 'not readable'))) : '—'}</td>
       <td class="nowrap">${r ? `<span class="data-number">${num(r.reached)}/${num(r.named)}</span>${r.reached < r.named ? `<small>${esc(L('ยังไม่ครบ', 'falls short'))}</small>` : ''}` : line ? esc(L('ไม่มีรายชื่อ', 'no list')) : '—'}</td>
       <td class="nowrap">${d.pdf ? link(pdfHref(d, line), L('เปิด', 'Open')) : nameHtml(d.cite || '—', 'small')}</td></tr>`;
   }).join('') || `<tr><td colspan="10">${esc(L('ค้นไม่พบเอกสารตามเงื่อนไขนี้ในชุดข้อมูลที่ตรวจได้', 'No document in this data matches the filter'))}</td></tr>`;

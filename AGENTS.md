@@ -15,6 +15,9 @@ An open decree lays three things in one picture: the drafted line, the gazette's
 
 - While the printed map is on, only that decree's line is drawn, thin, without a halo and in one colour whatever its kind (`CHECK_TOKEN`, the red ink of the categorical set), so it stands apart from the dark ink and the blue roads and the printed boundary stays visible under it.
 - `draft` is the line as first placed; `aligned` is the same line after the whole sheet was moved onto the roads. Aligning never redraws a line. The version not chosen stays on the ground as a dashed line.
+- A line placed by the directions of the roads (`method: 'bearing'`) carries `zone`: who accepted the place (`by`), how many times it beat the next best one (`lead`), and how far today's road along the zone sits from its middle after the fit (`after`). `read` is that distance **before** the road helped. Show both, never only the better one.
+- The program may accept such a place on its own only when it matches the roads at least 1.4 times better than the next one. Anything below is looked at by a person first (`by: 'eye'`). Do not lower the bar to place more maps.
+- `partial: 1` means the line follows only part of the printed outline. The panel says so; never close it by guessing.
 - A sheet's picture and its line share one placement (`corners`, `alignedCorners` in `data/boundaries.json`). Never move one without the other.
 - A sheet reaches the map through its own `gazette://` address (`js/gazette-overlay.js`), never a `blob:` one: the published site's security policy lets the page fetch only its own files and the map hosts.
 - Pictures hold the map frame only: no legend block and no signatures. Check new sheets by eye before adding them.
@@ -41,4 +44,4 @@ Public data only. No spreadsheet exports, no private document links or ids, no l
 
 ## Before a release
 
-`npm test`, then open the page at 1440 px and 393 px, light and dark, Thai and English: the overview, a one-sheet decree, a many-sheet decree, an old decree with check points, one without a line. After publishing, `npm run verify:live`.
+`npm test`, then open the page at 1440 px and 393 px, light and dark, Thai and English: the overview, a one-sheet decree, a many-sheet decree, an old decree with check points, one placed by road directions, one without a line. After publishing, `npm run verify:live`.
