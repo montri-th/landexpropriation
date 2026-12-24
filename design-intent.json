@@ -1,6 +1,6 @@
 {
  "artifact": "CityMETER Land Expropriation — 3D map of the survey zones set by royal decrees on land to be expropriated, with the gazette's printed maps laid on today's roads",
- "productVersion": "0.4.0",
+ "productVersion": "0.4.1",
  "updatedOn": "2026-12-24",
  "ldsVersion": "0.9.7",
  "release": "v0.9.7-owner.1",
@@ -33,5 +33,5 @@
  "motion": "camera moves and hover lift only; none with prefers-reduced-motion",
  "readers": "four roles in one row of chips (branches, buying land, collateral, local government); a role changes the first finding, the order of the panel, what the map speaks of and the suggestions before signing, never a measured figure",
  "landCheck": "a typed or pressed point: a pin, a dotted line with the metres to the nearest zone, and a verdict in words (inside, at the edge, outside, none drawn within 2 km); inside takes the danger surface, at the edge the pending one, outside a neutral one; never the word clear",
- "lookAhead": "shares are bars of ink on a neutral track with “17 of 18” in figures; yearly road presence is fourteen small tracks filled from below, outlined tone before the decree; traffic is a line of nine counts on a zero baseline and a range in figures; no analytical scale is used for any of them"
+ "lookAhead": "shares are bars of ink on a neutral track with “17 of 18” in figures; yearly road presence is fourteen small tracks filled from below, outlined tone before the decree; traffic is a line of nine counts on a zero baseline and a range in figures; no analytical scale is used for any of them; roads on their way share one axis of the next four years: a diamond for the agency’s date, an ink band up to the day to allow for, an outline for budget years; work under way is a line a contract from 0 to 100% each November on a ground shaded up to the day to allow for"
 }

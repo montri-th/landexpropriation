@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {decodeDecrees, decodeLines, pointOf, metres} from '../js/model.js';
-import {BAR, OLD_YEARS, NEAR_M, COMING_M, ROLES, roadState, roadsNotThere, roadsAhead, chanceOf, quietChance, decodeHighways, zoneHighways, linesOf, countAhead, changeSince, nearestOnPath, insideArea, placeInShape, lineMargin, parsePoint, pointText, decodeDistricts, districtAt, checkPoint, peopleOf} from '../js/ahead.js';
-import {leadHtml, comingSection, outlookHtml, renderPoint, checklist, decreeSummary, pointSummary, dueText, STATE_TEXT} from '../js/ahead-panel.js';
+import {BAR, OLD_YEARS, NEAR_M, COMING_M, ROLES, FAR_YEARS, roadState, roadsNotThere, roadsAhead, allowance, lastDay, chanceOf, quietChance, decodeHighways, zoneHighways, linesOf, countAhead, changeSince, nearestOnPath, insideArea, placeInShape, lineMargin, parsePoint, pointText, decodeDistricts, districtAt, checkPoint, peopleOf} from '../js/ahead.js';
+import {leadHtml, comingSection, workSection, outlookHtml, renderPoint, checklist, decreeSummary, pointSummary, dueText, STATE_TEXT} from '../js/ahead-panel.js';
 import {aheadHtml, comingHtml, trafficHtml} from '../js/ahead-charts.js';
 
 const json = f => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
@@ -36,6 +36,42 @@ test('a road over fifteen years late is not called on its way, unless its agency
   assert.deepEqual(roadsAhead(D, d => R[d.id], TODAY, d => (d.id === 'a' ? D[4] : null)).map(x => x.d.id), ['c', 'e'], 'a project decreed again is one road');
 });
 
+test('time to allow: the slowest section, contracts this far along, only where the reports were followed', () => {
+  const c = ahead.contracts, p = {stage: 'build', doh: 1, asOf: '2026-11', done: [54.43, 71.37], due: ['2027-09-15', 'contract']};
+  assert.deepEqual(allowance(p, c), {until: '2028-11', years: 2, done: 54.43, band: [50, 75], all: {hit: 157, of: 182}, fresh: {hit: 26, of: 31}});
+  assert.deepEqual([0, 24.99, 25, 50, 75, 100].map(done => allowance({...p, done: [done, done]}, c).years), [4, 4, 3, 2, 1, 1]);
+  assert.equal(allowance({...p, doh: undefined}, c), null, 'another agency has no run of reports to measure');
+  assert.equal(allowance({...p, stage: 'land'}, c), null);
+  assert.equal(allowance({...p, done: null}, c), null);
+  assert.equal(allowance(p, null), null);
+  assert.deepEqual(['2028', '2028-11', '2028-02', '2028-02-03', '', undefined].map(lastDay), ['2028-12-31', '2028-11-30', '2028-02-29', '2028-02-03', '', '']);
+  // The years come from the counts: the first by which eight in ten were finished, and more were finished each year after.
+  for (const [lo, , years, shares] of c.bands) {
+    const share = ([hit, of]) => hit / of;
+    assert.equal(shares.findIndex(s => share(s) >= 0.8) + 1, years, `${lo}%`);
+    assert.ok(shares.every((s, i) => s[0] <= s[1] && (!i || share(s) > share(shares[i - 1]))), `${lo}%`);
+  }
+  assert.deepEqual(c.newRoads.bands.map((b, i) => b[c.bands[i][2] - 1]), [[27, 39], [20, 27], [26, 31], [33, 42]]);
+  assert.deepEqual([c.contracts, c.test.held, c.test.of, c.overdue.next, c.overdue.yearOn, c.gone], [567, 205, 233, [167, 329], [62, 292], [35, 60]]);
+  assert.equal(Object.values(c.overdue.pace).reduce((n, x) => n + x[1], 0), c.overdue.next[1]);
+});
+
+test('roads in the order to count on them: a day gone by does not lead, a far budget goes last', () => {
+  const D = ['late', 'soon', 'slow', 'none', 'far', 'near'].map((id, index) => ({id, date: '2024-01-01', index, provinces: []})), build = {stage: 'build', asOf: '2026-11'};
+  const R = {late: {work: 'new', today: 0, project: {...build, due: ['2026-01-20', 'contract']}}, soon: {work: 'new', today: 0, project: {...build, due: ['2027', 'finish']}}, slow: {work: 'new', today: 0, project: {...build, doh: 1, done: [18, 54], due: ['2027-09-20', 'contract']}},
+    none: {work: 'new', today: 0, project: {...build, done: [70, 70]}}, far: {work: 'new', today: 0, project: {stage: 'land', plan: [2031, 2032]}}, near: {work: 'new', today: 0, project: {stage: 'unknown', plan: [2025, 2030]}}};
+  const list = roadsNotThere(D, d => R[d.id], TODAY, () => null, ahead.contracts);
+  assert.deepEqual(list.map(x => x.d.id), ['soon', 'slow', 'none', 'late', 'near', 'far']);
+  assert.deepEqual(list.map(x => x.count), ['2027-12-31', '2030-11-30', '', '', '', '']);
+  assert.ok(FAR_YEARS === 4 && list.filter(x => x.far).map(x => x.d.id).join() === 'far');
+  assert.deepEqual(dueText(R.late.project, TODAY), {when: '20 ม.ค. 2569', note: 'เลยวันสิ้นสุดสัญญา', text: 'เลยวันสิ้นสุดสัญญา 20 ม.ค. 2569', past: true});
+  assert.equal(dueText(R.soon.project, TODAY).text, 'เป้าสร้างเสร็จ 2570');
+  assert.equal(dueText(R.far.project, TODAY).text, 'ปีงบในแผน 2574–2575');
+  assert.equal(dueText({stage: 'land'}, TODAY), null);
+  assert.match(checklist('branch', {state: 'notyet', plan: [2031, 2032]})[0].join(' '), /ยังไม่ต้องจองที่ดิน.+2574–2575/);
+  assert.match(checklist('branch', {state: 'building', allow: {until: '2028-11'}})[0].join(' '), /ไม่เปิดภายใน พ\.ย\. 2571/);
+});
+
 test('coordinates as people paste them; nothing outside Thailand', () => {
   const at = [100.5018, 13.7563];
   for (const s of ['13.7563, 100.5018', '13.7563 100.5018', '100.5018,13.7563', '๑๓.๗๕๖๓, ๑๐๐.๕๐๑๘', 'https://www.google.com/maps/@13.7563,100.5018,17z', 'https://www.google.com/maps/place/x/@13.1,100.1,17z/data=!3m1!4b1!4m6!3d13.7563!4d100.5018', 'https://maps.google.com/?q=13.7563%2C100.5018']) assert.deepEqual(parsePoint(s), at, s);
@@ -65,7 +101,15 @@ test('the file covers every drawn decree and points at real highways', () => {
     if (r.project) {
       assert.ok(['build', 'land', 'budget', 'approve', 'opened', 'stopped', 'unknown'].includes(r.project.stage), id);
       assert.ok(r.project.th && r.project.en && r.project.asOf && r.project.asOf <= TODAY && r.project.sources.length && r.project.sources.every(s => /^https:\/\//.test(s[2])), id);
-      if (r.project.due) assert.ok(/^\d{4}(-\d{2}){0,2}$/.test(r.project.due[0]) && ['open', 'finish', 'contract'].includes(r.project.due[1]) && dueText(r.project).note, id);
+      const {due, plan, done, behind, progress, doh, stage} = r.project;
+      if (due) assert.ok(/^\d{4}(-\d{2}){0,2}$/.test(due[0]) && ['open', 'finish', 'contract'].includes(due[1]) && dueText(r.project).note, id);
+      if (plan) assert.ok(stage !== 'build' && plan.length === 2 && plan[0] >= 2020 && plan[0] <= plan[1] && plan[1] <= 2037 && r.project.sources.some(s => s[2].includes('otp.go.th')), id);
+      if (behind) assert.ok(doh && behind[0] <= behind[1] && behind[0] >= -100, id);
+      if (progress) {
+        const last = progress.map(l => l[l.length - 1]);
+        assert.ok(progress.every(([from, ...v]) => from >= 2020 && from + v.length - 1 === 2026 && v.every((x, i) => x >= 0 && x <= 100 && (!i || x >= v[i - 1]))), `${id}: a contract every November to the last report, never less done than the year before`);
+        assert.ok(Math.abs(Math.min(...last) - done[0]) < 0.06 && Math.abs(Math.max(...last) - done[1]) < 0.06, id);
+      }
     }
   }
 });
@@ -130,21 +174,30 @@ test('people: the last count and the projection with its range, for the district
 });
 
 test('what the reader sees: totals with every share, suggestions for every role, dates called the agency’s', () => {
-  const coming = roadsAhead(decrees, rowOf, TODAY, newer), building = coming.filter(x => x.state === 'building');
+  const coming = roadsAhead(decrees, rowOf, TODAY, newer, ahead.contracts), building = coming.filter(x => x.state === 'building');
   assert.ok(building.length >= 20 && coming.length > building.length);
   assert.match(leadHtml({ahead, list: coming, place: ''}), /17 จาก 18/);
-  assert.match(comingSection({list: coming, highways: ways}), new RegExp(`กำลังสร้าง ${building.length} จาก ${coming.length}`));
+  assert.match(comingSection({list: coming, highways: ways, today: TODAY}), new RegExp(`กำลังสร้าง ${building.length} จาก ${coming.length}`));
+  assert.match(workSection(ahead.contracts), /เผื่อ 4 ปี[\s\S]+228 จาก 266[\s\S]+167 จาก 329/);
+  assert.equal(workSection(undefined), '');
   for (const role of ROLES) for (const state of [...Object.keys(STATE_TEXT), null]) { const items = checklist(role, {state, end: '2027-07-19', term: 'within'}); assert.ok(items.length && items.every(([a, b]) => a && b), `${role} ${state}`); }
   const d = byId.get('EXD-TH-0058'), model = {row: rowOf(d), ahead, today: TODAY, highways: ways, highwayMeta: ahead.traffic, role: 'branch', people: []}, html = outlookHtml(d, model);
-  assert.match(html, /27 ส\.ค\. 2571<\/strong> สิ้นสุดสัญญา/);
+  assert.match(html, /สิ้นสุดสัญญา <strong>27 ส\.ค\. 2571<\/strong>/);
+  assert.doesNotMatch(html, /เผื่อถึง/, 'Bangkok’s own road carries no reckoning from another agency’s contracts');
+  const ang = byId.get('EXD-TH-0021'), m21 = {...model, row: rowOf(ang)}, h21 = outlookHtml(ang, m21);
+  assert.match(h21, /สิ้นสุดสัญญา <strong>15 ก\.ย\. 2570<\/strong>[\s\S]+เผื่อถึง <strong>พ\.ย\. 2571<\/strong>[\s\S]+157 จาก 182 สัญญา เฉพาะทางแนวใหม่ 26 จาก 31/);
+  assert.equal((h21.match(/class="progress-line"/g) || []).length, 5, 'a line a contract');
+  assert.match(decreeSummary(ang, m21, 'https://example.org/'), /สิ้นสุดสัญญา 15 ก\.ย\. 2570\nเผื่อถึง พ\.ย\. 2571/);
+  for (const x of coming.filter(x => x.project)) assert.doesNotMatch(outlookHtml(x.d, {...model, row: x.row}), /NaN|undefined|null|Infinity/, x.d.id);
   assert.match(html, /ปี 2571 น่าจะอยู่ระหว่าง/);
   const text = decreeSummary(d, model, 'https://example.org/?decree=EXD-TH-0058');
   assert.match(text, /ไม่ใช่แนวเขตตามกฎหมาย/);
   assert.match(text, /https:\/\/example\.org\/\?decree=EXD-TH-0058$/);
   const result = checkPoint([100.6905, 13.9025], {decrees, lineOf, highways, coming});
   assert.match(pointSummary({result, rowOf, ahead, highwayMeta: ahead.traffic, role: 'bank', today: TODAY}, 'https://example.org/'), /13\.90250, 100\.69050/);
-  for (const html of [aheadHtml(ahead), trafficHtml(ahead.traffic, ahead.cases), comingHtml({within: decrees.filter(x => x.term === 'within').sort((a, b) => a.end.localeCompare(b.end)), list: roadsNotThere(decrees, rowOf, TODAY, newer), rowOf, today: TODAY, highways: ways, roadsFirst: true})]) assert.ok(!/NaN|undefined|null|Infinity/.test(html));
-  assert.match(aheadHtml(ahead), /2557–2569/);
+  for (const html of [aheadHtml(ahead), trafficHtml(ahead.traffic, ahead.cases), comingHtml({within: decrees.filter(x => x.term === 'within').sort((a, b) => a.end.localeCompare(b.end)), list: roadsNotThere(decrees, rowOf, TODAY, newer, ahead.contracts), rowOf, today: TODAY, highways: ways, roadsFirst: true})]) assert.ok(!/NaN|undefined|null|Infinity/.test(html));
+  assert.match(aheadHtml(ahead), /2557–2569[\s\S]+205 จาก 233/);
+  assert.doesNotMatch(aheadHtml({...ahead, contracts: undefined}), /เผื่อ/);
 });
 
 test('every coming road can be shown, and has a short name in both languages', () => {
@@ -161,6 +214,9 @@ test('the documents say the same as the data, and name the readers', () => {
   const text = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), list = roadsAhead(decrees, rowOf, TODAY, newer), building = list.filter(x => x.state === 'building').length;
   assert.ok(text('PRODUCT_STATEMENT.md').includes(`ถนนใหม่กำลังก่อสร้าง ${building} จาก ${list.length} สายที่กำลังมา`));
   assert.ok(text('README.md').includes(`${list.length} สาย กำลังก่อสร้าง ${building}`));
+  const far = list.filter(x => x.far);
+  assert.ok(text('PRODUCT_STATEMENT.md').includes(`ยังไม่เห็นงานก่อสร้าง ${list.length - building} สาย มี ${far.length} สายที่แผนวางงบไว้ตั้งแต่ปี ${Math.min(...far.map(x => x.project.plan[0])) + 543} ขึ้นไป`));
+  for (const [, , years, shares] of ahead.contracts.bands) assert.ok(text('PRODUCT_STATEMENT.md').includes(`ภายใน ${years} ปี ${shares[years - 1].join(' จาก ')}`), `${years}`);
   for (const who of [text('PRODUCT_STATEMENT.md').split('## What')[0], JSON.parse(text('handoff/product-brief.json')).statement.who]) {
     assert.match(who, /ผู้จัดการขยายสาขา/);
     assert.match(who, /ปั๊มน้ำมัน.+ไดรฟ์ทรู/);

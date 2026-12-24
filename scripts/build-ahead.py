@@ -9,8 +9,14 @@ Inputs (one folder, never committed; receipts of every file go to data/ahead.jso
   research-master.xlsx     export of the research master: tab 04 (district codes the decrees name)
   road-in-zone.json        measured on OpenStreetMap: per road decree, what it builds, the share of the zone's middle line
                            with a road today, the same on the map of each first of January, and the first year it is there
-  projects.json            what agencies published about the projects, with links; and short names of the roads still to
+  projects.json            what agencies published about the projects, with links: stage, share done (slowest and fastest
+                           section), the date they give (`due`), points ahead of or behind their own plan (`behind`), the
+                           budget years of the national transport plan (`plan`), and the share done in the November reports
+                           of the Department of Highways, year by year (`progress`); and short names of the roads still to
                            come, from the end points and places their decrees name
+  contracts.json           663 highway contracts followed through the seven November reports of 2020–2026 (Department of
+                           Highways): how many were finished one to four years after a report, by the share of work done in
+                           it, and how many ran past the first end date printed for them
 
   python3 -I scripts/build-ahead.py --inputs <folder>
 
@@ -18,7 +24,8 @@ Rules kept here:
   a year without a count stays null, never 0;
   one counting point per highway section, the same point in every year (the one with the longest record that is counted
   in the last year; ties go to the higher count);
-  a look ahead is only written with the test that was run on past years next to it.
+  a look ahead is only written with the test that was run on past years next to it;
+  a contract that leaves the reports counts as finished: `contracts.gone` tells how many left with less done.
 """
 import argparse, collections, csv, hashlib, json, math, re, statistics, sys
 from pathlib import Path
@@ -34,7 +41,7 @@ from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
-FILES = ['doh_aadt_2560_2567.csv', 'road.json', 'lines-doh.json', 'districts.geojson', 'research-master.xlsx', 'road-in-zone.json', 'projects.json']
+FILES = ['doh_aadt_2560_2567.csv', 'road.json', 'lines-doh.json', 'districts.geojson', 'research-master.xlsx', 'road-in-zone.json', 'projects.json', 'contracts.json']
 receipts = [{'file': f, 'bytes': (SRC / f).stat().st_size, 'sha256': sha(SRC / f)} for f in FILES]
 dump = lambda name, obj: (OUT / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(',', ':')), 'utf-8')
 load = lambda name: json.loads((SRC / name).read_text('utf-8'))
@@ -172,6 +179,6 @@ for k, v in decree.items():
 links = [[at[k], at.get(v.get('prev'), -1), at.get(v.get('next'), -1)] for k, v in zone['links'].items() if k in at]
 dump('ahead.json', {'meta': {'schema': 'citymeter-landexpropriation-ahead/1', 'built': '2026-12-24', 'inputs': receipts, 'districts': ['code', 'province', 'name', 'nameEn'], 'road': ['index in highways', 'distance m', 'lng', 'lat'], 'highway': ['index in data/highways.json', 'route', 'section', 'name', 'province', 'km', 'counts'], 'mapDate': zone['meta']['mapDate'], 'sources': zone['meta']['sources'],
     'zones': zone['meta']['zones'], 'drawnZones': zone['meta']['drawnZones'], 'newZones': zone['meta']['newZones'], 'bar': zone['meta']['bar'], 'toleranceM': zone['meta']['toleranceM'], 'firstMap': zone['meta']['firstMap'], 'lastYearly': zone['meta']['lastYearly'], 'link': ['decree index', 'earlier decree index or -1', 'later decree index or -1']},
-    'open': zone['open'], 'renew': zone['renew'], 'cases': zone['cases'], 'traffic': TRAFFIC, 'highways': [[i, *rows[i][:6]] for i in used], 'links': sorted(links), 'rows': decree})
+    'open': zone['open'], 'renew': zone['renew'], 'cases': zone['cases'], 'contracts': load('contracts.json'), 'traffic': TRAFFIC, 'highways': [[i, *rows[i][:6]] for i in used], 'links': sorted(links), 'rows': decree})
 print(json.dumps({'highways': len(rows), 'complete': len(full), 'change3y': change[3], 'test': test, 'districts': len(districts), 'decreesWithDistrict': len(located), 'drawn': len(decree), 'withRoad': sum(bool(v['roads']) for v in decree.values()), 'projects': len(projects['rows'])}, ensure_ascii=False))
 for n in ('highways.json', 'districts.json', 'ahead.json'): print(n, (OUT / n).stat().st_size)
