@@ -27,7 +27,8 @@ export function dateText(iso, en = EN) {
 export const yearText = y => String(EN ? y : Number(y) + 543);
 export const provinceName = code => { const p = provinceByCode(code); return p ? (EN ? p.en : p.th) : code; };
 /** “12 ม.” · “1.8 กม.” */
-export const metresText = m => (m >= 10000 ? `${dec(m / 1000)} ${L('กม.', 'km')}` : `${num(m)} ${L('ม.', 'm')}`);
+/** Metres in words; the unit never leaves its number at the end of a line. */
+export const metresText = m => (m >= 10000 ? `${dec(m / 1000)}\u00a0${L('กม.', 'km')}` : `${num(m)}\u00a0${L('ม.', 'm')}`);
 export const plural = (n, one, many) => (Number(n) === 1 ? one : many);
 
 /** A name as the gazette writes it: Thai on both pages, marked so a screen reader reads it as Thai. */

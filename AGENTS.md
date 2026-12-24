@@ -9,6 +9,22 @@ Read `PRODUCT_STATEMENT.md` and `DATA_METHOD.md` before changing what the first 
 - A decree without a line is listed and linked, never drawn or guessed. A sheet that cannot be read says so; it is never 0.
 - Every number states its dataset, source, date and boundary somewhere on the same screen.
 
+## Who reads it, and what the first screen argues
+
+- Four readers, one row of chips (`ROLES` in `js/ahead.js`): `branch` (whoever opens roadside branches: petrol stations, drive-thrus, roadside stores — the default), `land`, `bank`, `local`. A role changes the first finding, the order of the panel, what the map speaks of and the suggestions before signing. It never changes a measured figure.
+- For `branch` the map speaks of the new roads on their way: tall wall = being built, low = no building in sight, every other zone a faint line that can still be pressed. For the other roles a tall wall is a decree within its term. The legend prints which one is on.
+- The printed map is off when a decree opens (`mapOn`): it is how a reader checks a line, one press away, not what the page opens with.
+
+## Looking ahead
+
+- Every look ahead stands on what already happened, written as a count of a total (“17 จาก 18”), with its test on past years on the same screen. No trend line for traffic (it did worse than the last count), no sales, no footfall, people only to 2573 and only for whole districts.
+- Building in sight = a road tagged as under construction along three tenths of the zone. Roads only proposed do not count. Road in place = six tenths (`BAR`).
+- `roadState`: the agency's word stands before the map's. `roadsNotThere` sorts the rest: building, waiting, stopped, old. A project decreed again is one road (`newerOf`); over fifteen years without a road or news is not “on its way”.
+- A date of an agency is an aim. Keep the three kinds apart: open, finish, contract.
+- A checked point is inside, at the edge (within the line's own margin, `lineMargin`), or so many metres outside. Never write that a plot is clear: always list the decrees of its district that have no line.
+- Suggestions stay under their own heading (ข้อเสนอก่อนเซ็น), apart from what was measured, and are never legal or investment advice.
+- `scripts/build-ahead.py` writes `data/ahead.json`, `data/highways.json` and `data/districts.json`; tests hold the shares, so a rebuild that moves them must say why in `DATA_METHOD.md` §10.
+
 ## The check view is a contract
 
 An open decree lays three things in one picture: the drafted line, the gazette's printed map, today's roads.
@@ -25,7 +41,8 @@ An open decree lays three things in one picture: the drafted line, the gazette's
 ## Map
 
 - Layer order, bottom to top: province frames, printed map, today's roads, subdistrict frames, survey fill, dashed version, halo, line, hit area, building massing, 3D walls, check points, labels. New layers go through `beforeId`.
-- Walls say one thing: tall = within its term. Their height follows the zoom and is never a measure. Colour = the kind of project (LDS categorical series), always beside its word.
+- Counted highways and the dotted line to the nearest zone come from `js/ahead-map.js`; the highways hide while the printed map is on.
+- Walls say one thing at a time, printed in the legend (see “Who reads it”). Their height follows the zoom and is never a measure. Colour = the kind of project (LDS categorical series), always beside its word.
 - The distance from the roads uses the exact 41-sample LDS `confidence` table, the same HEX on both themes, on a log scale from 10 to 1,000 m. Do not interpolate, invert or fade it.
 - The subdistricts a decree names (`data/places.json`) are drawn only when the reader asks: a solid frame where the line reaches one, a dashed and lightly filled one where it does not, in `series-5-ink`. They sit between today's roads and the survey fill; their names have a source of their own, so a missing font never takes the frames away.
 - A line that misses a named subdistrict is a line to look at, never “wrong”: today's frames are simplified and boundaries change. The rule is `REACH_M` (500 m) in `js/model.js`, the same number the data was built with (`places.json` `meta.reachM`).
@@ -44,4 +61,4 @@ Public data only. No spreadsheet exports, no private document links or ids, no l
 
 ## Before a release
 
-`npm test`, then open the page at 1440 px and 393 px, light and dark, Thai and English: the overview, a one-sheet decree, a many-sheet decree, an old decree with check points, one placed by road directions, one without a line. After publishing, `npm run verify:live`.
+`npm test`, then open the page at 1440 px and 393 px, light and dark, Thai and English: the overview in each role, a checked point inside, at the edge and outside a zone, a road being built, a one-sheet decree, a many-sheet decree, an old decree with check points, one placed by road directions, one without a line. After publishing, `npm run verify:live`.

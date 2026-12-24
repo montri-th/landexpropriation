@@ -6,10 +6,10 @@
  *   drawn — the decrees of the scope that have a drafted line: map, walls, pins;
  *   order — drawn decrees in the chosen order (previous / next while checking lines one after another).
  *
- * What the page is for now: a reader finds the decrees that name a place, opens the gazette, and checks the drafted
- * line against the gazette's own printed map laid on today's roads. So an open decree always shows three things in one
- * picture — the line, the printed map under it, and the roads of today — with two switches on the map itself (they stay
- * reachable on a phone while the sheet is closed) and the numbers in the panel.
+ * What the page is for: someone about to sign for land — a branch along a road, a plot, a collateral — asks whether the
+ * place is in a survey zone, which new road is coming and when, and what the traffic will be. So the overview opens on
+ * the roads that are coming, an open decree on what lies ahead of it, and a point can be checked by itself. The printed
+ * map of the gazette is one switch away on the map: it is how a reader checks a line, not what the page opens with.
  *
  * Two versions of a line: `draft` as it was first placed, `aligned` after the whole sheet was moved onto today's roads
  * (79 decrees). state.version applies to every decree; a decree with one version always shows that one.
@@ -17,15 +17,22 @@
  * Dates: the term of a decree is computed on the reader's day in Thailand (model.js termOf), never stored.
  * A second check needs no road: the subdistricts the decree names (data/places.json, read when the first decree with a
  * line opens). The panel says how many the line reaches; their frames come onto the map when asked for.
+ * What lies ahead comes from data/ahead.json, read with the decrees; the highways' lines (data/highways.json), the
+ * district frames (data/districts.json) and the people of a district (the Administrative Area demo's projection, read
+ * by a relative address, never copied) are read when a decree or a point asks for them.
  *
- * URL state (own names inside): q, kind, agency, province, term, method, line, sort, places, decree, view, view3d — in
+ * URL state (own names inside): q, kind, agency, province, term, method, line, sort, places, role, pt, decree, view, view3d — in
  * the shared grammar d · at · e · f.* · view · v3d by citymeter-shell (js/shell/url.js).
  */
 import {registerDataNames} from './lang.js';
 import {decodeDecrees, decodeLines, decodePlaces, distanceOf, reachOf, fallsShort, REACH_M, todayInBangkok, searchText, filterDecrees, termFinding, farthest, byProvince, sortDecrees, SORTS, METHODS, TERMS, provinceByCode, PROVINCE_LIST,
   versionOf, shapeOf, pointOf, pathsOf, geometriesOf, boundsOfPaths, mergeBounds, daysBetween} from './model.js';
-import {renderOverview, renderDecree, renderFilterChips, termPill, pdfHref} from './panel.js';
-import {methodHtml, dueHtml, provinceHtml, yearHtml} from './charts.js';
+import {renderOverview, renderDecree, renderFilterChips, termPill, pdfHref, limitsHtml} from './panel.js';
+import {methodHtml, provinceHtml, yearHtml} from './charts.js';
+import {aheadHtml, comingHtml, trafficHtml} from './ahead-charts.js';
+import {renderPoint, rolesHtml, decreeSummary, pointSummary, dueText, stateName, statePill, roadLabel} from './ahead-panel.js';
+import {ROLES, roadsAhead, roadsNotThere, roadState, zoneHighways, decodeHighways, linesOf, decodeDistricts, checkPoint, parsePoint, pointText, peopleOf} from './ahead.js';
+import {installAheadLayers} from './ahead-map.js';
 import {L, EN, esc, num, dateText, provinceName, metresText, methodName, termName, kindSwatch, kindToken, CHECK_TOKEN, nameHtml, link, plural} from './words.js';
 import {readColor, FAMILIES, READ_MIN, READ_MAX} from './scales.js';
 import {loadMapLibrary, loadThree} from './vendors.js';
@@ -44,7 +51,7 @@ import {pageTitle} from './shell/title.js';
 
 const $ = id => document.getElementById(id);
 const FIELDS = ['search', 'kind', 'agency', 'province', 'term', 'method'];
-const VIEWS = Object.freeze(['method', 'due', 'year', 'province']);
+const VIEWS = Object.freeze(['ahead', 'due', 'traffic', 'year', 'province', 'method']);
 const PAGE = 25;
 const BANGKOK = {center: [100.56, 13.76], zoom: 10.2};
 const PROVINCE_CHIPS_MAX_ZOOM = 8;
@@ -57,8 +64,9 @@ const animate = () => !reduced();
 const state = {
   data: null, decrees: [], lines: [], byId: new Map(), agencies: new Map(), kinds: new Map(), texts: [], today: '',
   scope: [], drawn: [], order: [], drawnIds: new Set(),
-  panel: {mode: 'overview', id: ''}, version: 'aligned', mapOn: true, roadsOn: true, opacity: 0.8, sheetIndex: -1,
-  view: 'method', sort: 'date', page: 0, yearChip: '', trend: null, trendTask: null, checks: null, checksTask: null, places: null, placesTask: null, placesOn: false,
+  panel: {mode: 'overview', id: ''}, version: 'aligned', mapOn: false, roadsOn: true, opacity: 0.8, sheetIndex: -1,
+  role: 'branch', coming: [], notThere: [], ahead: null, ways: [], point: null, result: null, picking: false, highways: null, highwaysTask: null, districts: null, districtMeta: null, districtsTask: null, people: {}, aheadLayers: null,
+  view: 'ahead', sort: 'date', page: 0, yearChip: '', trend: null, trendTask: null, checks: null, checksTask: null, places: null, placesTask: null, placesOn: false,
   map: null, loaded: false, mapTheme: '', initialCameraDone: false, tileTemplate: '', lastPreset: '', view3d: true, cycle: {ids: [], cycle: 0}, hoverIds: [],
   pins: null, linesLayer: null, roadsNow: null, frames: null, checkPoints: null, overlay: null, overlayState: {loading: 0, shown: 0, failed: 0}, provinceLayers: null, provinceLabels: null, massing: null, scene: null, THREE: null,
   provinces: null, placeCache: {}, ready: false,
@@ -79,6 +87,11 @@ const currentPlaces = () => {
   const v = versionOf(line, state.version);
   return (state.placeCache[line.id] ??= decodePlaces(state.places, line.id)).map(p => ({...p, missed: distanceOf(p, v) > REACH_M}));
 };
+/** What data/ahead.json holds of a decree: the road along its zone, the highways it meets, its project. */
+const rowOf = d => (d && state.ahead?.rows[d.id]) || null;
+const linkOf = d => state.links?.get(d.id) || null;
+/** The latest drawn decree of the same project after this one, or null. */
+const newerOf = d => { let found = null; for (let n = linkOf(d)?.next, hops = 0; n && hops < 9; n = linkOf(n)?.next, hops++) if (rowOf(n)) found = n; return found; };
 const kindColor = id => cssVar(`--${kindToken(id)}-fill`, '#8AA4AA');
 const sheetOpen = () => mobilePortrait() && $('panel').classList.contains('is-open');
 const checking = () => Boolean(currentLine()) && state.mapOn;
@@ -88,7 +101,7 @@ const cameraPreset = () => presetFor({view3d: state.view3d, mode: state.panel.mo
 /* ---------- address (citymeter-shell, js/shell/url.js) ---------- */
 const nav = createNavigator(createCodec({
   dataset: 'landexpropriation', levels: ['P'], place: {province: 'province'}, items: {decree: 'decree'},
-  filters: ['q', 'kind', 'agency', 'term', 'method', 'line', 'sort', 'places'], rename: {view: 'view', view3d: 'v3d'},
+  filters: ['q', 'kind', 'agency', 'term', 'method', 'line', 'sort', 'places', 'role', 'pt'], levelFilters: ['pt'], rename: {view: 'view', view3d: 'v3d'},
 }), {onPop: restoreFromHistory});
 
 function saveURL() {
@@ -99,7 +112,9 @@ function saveURL() {
   if (state.version === 'draft') p.set('line', 'draft');
   if (state.sort !== 'date') p.set('sort', state.sort);
   if (state.placesOn && currentLine()?.named) p.set('places', '1');
-  if (state.view !== 'method') p.set('view', state.view);
+  if (state.role !== 'branch') p.set('role', state.role);
+  if (state.point) p.set('pt', `${state.point[1].toFixed(5)},${state.point[0].toFixed(5)}`);
+  if (state.view !== 'ahead') p.set('view', state.view);
   if (!state.view3d) p.set('view3d', '0');
   nav.commit(p);
 }
@@ -127,6 +142,8 @@ function update({fit = false} = {}) {
   state.drawn = state.scope.filter(lineOf);
   state.order = state.drawn;
   state.drawnIds = new Set(state.drawn.map(d => d.index));
+  state.notThere = state.ahead ? roadsNotThere(state.scope, rowOf, state.today, newerOf) : [];
+  state.coming = state.notThere.filter(x => x.group === 'building' || x.group === 'waiting');
   state.page = 0;
   if (state.panel.mode === 'decree' && !state.byId.has(state.panel.id)) state.panel = {mode: 'overview', id: ''};
   const n = FIELDS.filter(k => f[k]).length;
@@ -165,11 +182,13 @@ function selectDecree(id, {fit = true} = {}) {
   saveURL();
   $('panel').scrollTop = 0;
   loadChecks();
+  loadAround();
   const d = state.byId.get(id);
   announce(d.name);
 }
 function closeDecree() {
-  state.panel = {mode: 'overview', id: ''};
+  // A decree opened from a checked point goes back to that point.
+  state.panel = {mode: state.point ? 'point' : 'overview', id: ''};
   state.sheetIndex = -1;
   update({fit: true});
   $('panel').scrollTop = 0;
@@ -179,6 +198,7 @@ function step(by) {
   if (next) selectDecree(next.id);
 }
 function resetFilters() {
+  dropPoint();
   for (const k of FIELDS) $(k).value = '';
   state.panel = {mode: 'overview', id: ''};
   update({fit: true});
@@ -190,12 +210,15 @@ function onAction(event) {
   if (!b || b.disabled) return;
   const {action, id} = b.dataset;
   if (action === 'decree') { selectDecree(id); openMobilePanel(); return; }
-  if (action === 'province') { $('province').value = id; state.panel = {mode: 'overview', id: ''}; update({fit: true}); $('panel').scrollTop = 0; return; }
+  if (action === 'province') { dropPoint(); $('province').value = id; state.panel = {mode: 'overview', id: ''}; update({fit: true}); $('panel').scrollTop = 0; return; }
   if (action === 'kind') { $('kind').value = $('kind').value === id ? '' : id; update({fit: true}); return; }
   // The lines that fall short open with the frames on, so what is missing is seen at once.
   if (action === 'method') { $('method').value = id; if (id === 'short') state.placesOn = true; state.panel = {mode: 'overview', id: ''}; update({fit: true}); $('panel').scrollTop = 0; return; }
   if (action === 'term') { $('term').value = id; state.sort = 'due'; $('sort').value = 'due'; update({fit: true}); $('panel').scrollTop = 0; return; }
   if (action === 'clear-filter') { if (id === 'all') resetFilters(); else { $(id).value = ''; update({fit: true}); } return; }
+  if (action === 'role') { setRole(id); return; }
+  if (action === 'clear-point') { clearPoint(); return; }
+  if (action === 'copy-summary') { copySummary(b); return; }
   if (action === 'back') { closeDecree(); return; }
   if (action === 'prev') { step(-1); return; }
   if (action === 'next') { step(1); return; }
@@ -204,10 +227,10 @@ function onAction(event) {
   if (action === 'toggle-map') { state.mapOn = !state.mapOn; refreshCheck(); return; }
   if (action === 'toggle-places') { state.placesOn = !state.placesOn; refreshCheck(); fitMap(); document.querySelector('[data-action="toggle-places"]')?.focus({preventScroll: true}); return; }
   if (action === 'toggle-roads') { state.roadsOn = !state.roadsOn; refreshCheck(); return; }
-  if (action === 'open-chart') { state.view = VIEWS.includes(id) ? id : 'method'; closeMobilePanel(); saveURL(); if ($('insight-content').hidden) openInsights(true); else drawChart(); return; }
+  if (action === 'open-chart') { state.view = VIEWS.includes(id) ? id : 'ahead'; closeMobilePanel(); saveURL(); if ($('insight-content').hidden) openInsights(true); else drawChart(); return; }
   if (action === 'open-table') { state.sort = SORTS.includes(id) ? id : state.sort; $('sort').value = state.sort; closeMobilePanel(); update(); openTable(); return; }
-  if (action === 'crumb-country') { $('province').value = ''; closeDecree(); return; }
-  if (action === 'crumb-province') { $('province').value = id; closeDecree(); }
+  if (action === 'crumb-country') { $('province').value = ''; dropPoint(); closeDecree(); return; }
+  if (action === 'crumb-province') { $('province').value = id; dropPoint(); closeDecree(); }
 }
 function setVersion(v) {
   if (state.version === v) return;
@@ -231,6 +254,103 @@ function openSheet(i) {
   fitMap();
 }
 
+/* ---------- who is reading, and one point ---------- */
+function setRole(role) {
+  if (!ROLES.includes(role) || role === state.role) return;
+  state.role = role;
+  renderPanel();
+  renderLegend();
+  updatePins();
+  updateSpatialLayers();
+  drawChart();
+  saveURL();
+  document.querySelector(`[data-action="role"][data-id="${role}"]`)?.focus({preventScroll: true});
+}
+/** Check one point: the panel answers at once with the drawn zones, then with the district and the highways as they load. */
+function setPoint(point, {fit = true} = {}) {
+  state.point = point;
+  state.panel = {mode: 'point', id: ''};
+  setPicking(false);
+  $('check-input').value = pointText(point);
+  $('check-note').hidden = true;
+  readPoint();
+  renderPanel();
+  renderLegend();
+  renderModeBar();
+  updatePins();
+  if (state.loaded) { updateSpatialLayers(); if (fit) fitMap(); }
+  drawChart();
+  saveURL();
+  $('panel').scrollTop = 0;
+  openMobilePanel();
+  loadAround();
+  announce(L('เช็กจุดนี้แล้ว อ่านผลในแผงข้อมูล', 'Point checked; the result is in the panel'));
+}
+function readPoint() {
+  state.result = state.point ? checkPoint(state.point, {decrees: state.decrees, lineOf, districts: state.districts, highways: state.highways, coming: state.ahead ? roadsAhead(state.decrees, rowOf, state.today, newerOf) : [], version: state.version}) : null;
+}
+function dropPoint() { state.point = null; state.result = null; $('check-input').value = ''; }
+function clearPoint() {
+  dropPoint();
+  state.panel = {mode: 'overview', id: ''};
+  update({fit: true});
+  $('panel').scrollTop = 0;
+}
+function submitPoint(event) {
+  event?.preventDefault();
+  const point = parsePoint($('check-input').value);
+  if (point) { setPoint(point); return; }
+  const text = $('check-input').value.trim();
+  $('check-note').hidden = false;
+  $('check-note').textContent = !text ? L('วางพิกัดก่อน หรือแตะเลือกบนแผนที่', 'Paste coordinates first, or pick the place on the map')
+    : /goo\.gl|maps\.app/i.test(text) ? L('ลิงก์สั้นไม่มีพิกัด ใน Google Maps กดค้างที่แปลง แล้วคัดลอกตัวเลขพิกัดมาวาง', 'A short link holds no coordinates. In Google Maps, press and hold on the plot and copy the numbers')
+    : L('อ่านพิกัดในไทยไม่ได้ วางแบบ 13.7563, 100.5018', 'No coordinates in Thailand found. Paste them like 13.7563, 100.5018');
+  $('check-input').focus();
+}
+/** The next press on the map is the place to check. */
+function setPicking(on) {
+  state.picking = on;
+  $('pick-point').setAttribute('aria-pressed', String(on));
+  $('pick-hint').hidden = !on;
+  document.querySelector('.map-panel').classList.toggle('is-picking', on);
+  if (on) { closeMobilePanel(); announce(L('แตะจุดที่ดินบนแผนที่', 'Press the place on the map')); }
+}
+/** What stands around a point or a decree: highway lines, district frames, the people of the district. */
+function loadAround() {
+  const redraw = () => { if (state.point) readPoint(); if (current() || state.panel.mode === 'point') { renderPanel(); updateSpatialLayers(); } };
+  state.highwaysTask ??= fetchJSON('data/highways.json').then(h => { state.highways = decodeHighways(h); redraw(); }, e => { state.highways = []; partial('data/highways.json'); console.warn(e); });
+  if (state.point) state.districtsTask ??= fetchJSON('data/districts.json').then(x => { state.districts = decodeDistricts(x); state.districtMeta = x.meta; redraw(); loadPeople(); }, e => { state.districts = []; partial('data/districts.json'); console.warn(e); redraw(); });
+  loadPeople();
+}
+/** Districts whose people the panel shows: those the open decree names (three at most), or the point's own. */
+function districtsInView() {
+  const d = current();
+  if (d) return (rowOf(d)?.districts || []).slice(0, 3).map(([code, province, name, nameEn]) => ({code, province, name, nameEn}));
+  return state.panel.mode === 'point' && state.result?.district ? [state.result.district] : [];
+}
+function loadPeople() {
+  for (const {province} of districtsInView()) {
+    if (!province || state.people[province]) continue;
+    state.people[province] = 'loading';
+    fetchJSON(`../administrativearea/data/trend/population-projection/${province}.json`).then(doc => { state.people[province] = doc; }, e => { state.people[province] = 'none'; partial('people'); console.warn(e); })
+      .then(() => { if (current() || state.panel.mode === 'point') renderPanel(); });
+  }
+}
+function peopleInView() {
+  return districtsInView().map(({code, province, name, nameEn}) => {
+    const doc = state.people[province], data = doc && typeof doc === 'object' ? peopleOf(doc, code) : null;
+    return data ? {data, name: L(`${province === 'BKK' ? 'เขต' : 'อ.'}${name.replace(/^เขต/, '')}`, nameEn)} : null;
+  }).filter(Boolean);
+}
+const aheadModel = () => ({ahead: state.ahead, today: state.today, highways: state.ways, highwayMeta: state.ahead?.traffic, role: state.role, linkOf});
+const pointModel = () => ({result: state.result, rowOf, ahead: state.ahead, highways: state.highways, highwayMeta: state.ahead?.traffic, districtMeta: state.districtMeta, people: peopleInView()[0]?.data || null, role: state.role, today: state.today, loading: state.districts === null, limits: limitsHtml()});
+async function copySummary(button) {
+  const url = location.href, d = current(), text = d ? decreeSummary(d, {...aheadModel(), row: rowOf(d)}, url) : pointSummary(pointModel(), url), label = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = L('คัดลอกแล้ว', 'Copied'); announce(L('คัดลอกสรุปแล้ว', 'Summary copied')); }
+  catch { button.textContent = L('คัดลอกไม่ได้ในเบราว์เซอร์นี้', 'This browser does not allow copying'); }
+  setTimeout(() => { if (button.isConnected) button.textContent = label; }, 2400);
+}
+
 /* ---------- panel ---------- */
 function overviewModel() {
   const f = values(), kindCounts = new Map();
@@ -241,7 +361,8 @@ function overviewModel() {
     kindCounts.set(d.kind, e);
   }
   return {finding: termFinding(state.scope), total: state.scope.length, drawn: state.drawn.length, today: state.today, filtered: FIELDS.some(k => f[k]), place: f.province ? provinceName(f.province) : '',
-    yard: state.data.meta.yardstick, far: farthest(state.scope, lineOf), short: shortModel(f.method === 'short'), kinds: state.kinds, kindCounts, selectedKind: f.kind, provinces: byProvince(state.scope), selectedProvince: f.province, meta: state.data.meta};
+    yard: state.data.meta.yardstick, far: farthest(state.scope, lineOf), short: shortModel(f.method === 'short'), kinds: state.kinds, kindCounts, selectedKind: f.kind, provinces: byProvince(state.scope), selectedProvince: f.province, meta: state.data.meta,
+    role: state.role, ahead: state.ahead, coming: state.coming, highways: state.ways};
 }
 /** Drawn decrees whose line can be compared with the subdistricts named, and those that miss one, the largest gap first. */
 function shortModel(only) {
@@ -253,15 +374,20 @@ function renderPanel() {
   if (d) {
     const position = state.order.findIndex(x => x.id === d.id);
     $('panel-view').innerHTML = renderDecree(d, {line, today: state.today, kinds: state.kinds, agencies: state.agencies, review: state.data.review[d.id], version: state.version, mapOn: state.mapOn, roadsOn: state.roadsOn,
-      opacity: state.opacity, checks: state.checks?.[d.id], places: currentPlaces(), placesOn: state.placesOn, position: Math.max(0, position), count: position >= 0 ? state.order.length : 0, sheetIndex: state.sheetIndex});
+      opacity: state.opacity, checks: state.checks?.[d.id], places: currentPlaces(), placesOn: state.placesOn, position: Math.max(0, position), count: position >= 0 ? state.order.length : 0, sheetIndex: state.sheetIndex,
+      outlook: state.ahead ? {...aheadModel(), row: rowOf(d), people: peopleInView()} : null, backTo: state.point ? 'point' : 'overview'});
     const range = $('map-opacity');
     if (range) range.oninput = () => { state.opacity = Number(range.value) / 100; state.overlay?.setOpacity(state.opacity); };
-  } else $('panel-view').innerHTML = renderOverview(overviewModel());
+  } else if (state.panel.mode === 'point' && state.result) $('panel-view').innerHTML = renderPoint(pointModel());
+  else $('panel-view').innerHTML = renderOverview(overviewModel());
+  $('roles').innerHTML = rolesHtml(state.role);
   const province = $('province').value || (d?.provinces.length === 1 ? d.provinces[0] : '');
   const crumbs = buildBreadcrumb({provinceCode: province});
-  $('panel').classList.toggle('is-detail', Boolean(d));
+  $('panel').classList.toggle('is-detail', Boolean(d) || state.panel.mode === 'point');
+  $('panel').classList.toggle('mode-decree', Boolean(d));
+  $('panel').classList.toggle('mode-point', !d && state.panel.mode === 'point');
   $('crumbs').innerHTML = renderBreadcrumb(crumbs);
-  document.title = pageTitle(d ? d.name : province ? `${L('เขตสำรวจเวนคืน', 'Land Expropriation')} ${provinceName(province)}` : 'Land Expropriation');
+  document.title = pageTitle(d ? d.name : state.panel.mode === 'point' ? L('เช็กที่ดิน', 'Land check') : province ? `${L('เขตสำรวจเวนคืน', 'Land Expropriation')} ${provinceName(province)}` : 'Land Expropriation');
   renderMapAha();
 }
 /** The first finding on the map of a phone, while the sheet is closed. */
@@ -270,7 +396,16 @@ function renderMapAha() {
   if (!mobilePortrait() || sheetOpen()) { el.hidden = true; return; }
   const d = current();
   if (d) {
-    el.innerHTML = `<div>${nameHtml(d.name, 'h2')}<p>${termPill(d)} ${esc(d.end ? dateText(d.end) : '')}</p></div><button type="button" class="btn primary" data-open-panel>${L('ข้อมูล', 'Details')}</button>`;
+    const row = rowOf(d), road = state.role === 'branch' ? roadState(row) : null, due = dueText(row?.project);
+    const line = road ? `${statePill(road)} ${esc(due ? `${due.when} ${due.note}` : row.today === undefined || road === 'widen' ? '' : L(`มีถนนแล้ว ${num(Math.round(row.today * 100))}% ของแนว`, `${num(Math.round(row.today * 100))}% of it has a road`))}` : `${termPill(d)} ${esc(d.end ? dateText(d.end) : '')}`;
+    el.innerHTML = `<div>${nameHtml(d.name, 'h2')}<p>${line}</p></div><button type="button" class="btn primary" data-open-panel>${L('ข้อมูล', 'Details')}</button>`;
+  } else if (state.panel.mode === 'point' && state.result) {
+    const z = state.result.zones[0], title = state.result.verdict === 'in' ? L('อยู่ในเขตสำรวจ', 'Inside a survey zone') : state.result.verdict === 'edge' ? L('อยู่ริมเขต', 'At the edge of a zone') : z ? L(`อยู่นอกเขต ห่าง ${metresText(z.edge)}`, `Outside, ${metresText(z.edge)} away`) : L('ไม่พบเขตที่วาดแล้วในรัศมี 2 กม.', 'No drawn zone within 2 km');
+    el.innerHTML = `<div><h2>${esc(title)}</h2><p class="data-number">${esc(pointText(state.point))}</p></div><button type="button" class="btn primary" data-open-panel>${L('ผลเต็ม', 'Full result')}</button>`;
+  } else if (state.role === 'branch' && state.ahead) {
+    const list = state.coming, building = list.filter(x => x.state === 'building').length;
+    if (!list.length) { el.hidden = true; return; }
+    el.innerHTML = `<div><h2>${esc(L(`ถนนใหม่กำลังก่อสร้าง ${num(building)} จาก ${num(list.length)} สายที่กำลังมา`, `${num(building)} of ${num(list.length)} new roads on the way are being built`))}</h2><p>${esc(L(`ณ ${dateText(state.today)}`, `on ${dateText(state.today)}`))}</p></div><button type="button" class="btn primary" data-open-panel>${L('ดูรายการ', 'See them')}</button>`;
   } else {
     const t = termFinding(state.scope);
     if (!t.count) { el.hidden = true; return; }
@@ -291,6 +426,10 @@ function renderModeBar() {
   syncMapChrome();
 }
 
+function nameBoxes() {
+  $('map-aha').setAttribute('aria-label', L('ข้อค้นพบแรก', 'First finding'));
+  $('map-legend').setAttribute('aria-label', L('คำอธิบายแผนที่', 'Map legend'));
+}
 function renderLegend() {
   const line = currentLine(), el = $('map-legend');
   if (line) {
@@ -300,14 +439,17 @@ function renderLegend() {
       ${twin ? `<span><i class="legend-dash" aria-hidden="true"></i>${esc(v === 'aligned' ? L('ร่างเดิม', 'As drafted') : L('หลังจัดตามถนน', 'After aligning'))}</span>` : ''}
       ${state.mapOn ? `<span><i class="legend-ink" aria-hidden="true"></i>${esc(L('หมึกบนแผนที่ราชกิจจาฯ', 'Ink of the gazette map'))}</span>` : ''}
       ${state.roadsOn ? `<span><i class="legend-road" aria-hidden="true"></i>${esc(L('ถนนปัจจุบัน (OSM)', 'Today’s roads (OSM)'))}</span>` : ''}
+      ${!state.mapOn && rowOf(current())?.roads?.length ? `<span><i class="legend-highway" aria-hidden="true"></i>${esc(L('ทางหลวงที่นับรถ คัน/วัน', 'Counted highway, vehicles/day'))}</span>` : ''}
       ${frames.some(p => !p.missed) ? `<span><i class="legend-frame" aria-hidden="true"></i>${esc(L('แขวงหรือตำบลที่ระบุ', 'Subdistrict named'))}</span>` : ''}
       ${frames.some(p => p.missed) ? `<span><i class="legend-frame is-missed" aria-hidden="true"></i>${esc(L('ระบุ แต่เส้นยังไม่ถึง', 'Named, not reached'))}</span>` : ''}
       ${pts.some(c => c[4]) ? `<span><i class="legend-point is-held" aria-hidden="true"></i>${esc(L('จุดตรวจ', 'Check point'))}</span>` : ''}
       ${pts.some(c => !c[4]) ? `<span><i class="legend-point" aria-hidden="true"></i>${esc(L('จุดที่ใช้วาง', 'Point used to place it'))}</span>` : ''}</div>`;
   } else {
-    const kinds = [...state.kinds.values()].filter(k => state.drawn.some(d => d.kind === k.id));
+    const loud = loudRoads(), kinds = [...state.kinds.values()].filter(k => (loud ? [...loud.values()].map(x => x.d) : state.drawn).some(d => d.kind === k.id));
     el.innerHTML = `<div class="legend-block legend-types">${kinds.map(k => `<span>${kindSwatch(k.id)}${esc(L(k.th, k.en))}</span>`).join('')}</div>
-      ${state.view3d ? `<div class="legend-block legend-marks"><span><i class="legend-wall is-tall" aria-hidden="true"></i>${esc(L('กำแพงสูง = ยังไม่ครบอายุ', 'Tall wall = within its term'))}</span><span><i class="legend-wall" aria-hidden="true"></i>${esc(L('เตี้ย = ครบอายุแล้วหรือยังไม่พบอายุ', 'Low = past its term, or term not found'))}</span></div>` : `<div class="legend-block legend-marks"><span>${esc(L('เส้นหนา = ยังไม่ครบอายุ', 'Thick line = within its term'))}</span></div>`}`;
+      ${state.point ? `<div class="legend-block legend-marks"><span><i class="point-mark" aria-hidden="true"></i>${esc(L('จุดที่เช็ก', 'Point checked'))}</span></div>` : ''}
+      ${loud ? `<div class="legend-block legend-marks">${state.view3d ? `<span><i class="legend-wall is-tall" aria-hidden="true"></i>${esc(L('กำลังก่อสร้าง', 'Being built'))}</span><span><i class="legend-wall" aria-hidden="true"></i>${esc(L('ยังไม่เห็นงานก่อสร้าง', 'No building in sight'))}</span>` : `<span><i class="legend-line" aria-hidden="true"></i>${esc(L('ถนนใหม่ที่กำลังมา', 'New road on the way'))}</span>`}<span><i class="legend-line is-faint" aria-hidden="true"></i>${esc(L('เขตอื่น', 'Other zones'))}</span></div>`
+      : state.view3d ? `<div class="legend-block legend-marks"><span><i class="legend-wall is-tall" aria-hidden="true"></i>${esc(L('กำแพงสูง = ยังไม่ครบอายุ', 'Tall wall = within its term'))}</span><span><i class="legend-wall" aria-hidden="true"></i>${esc(L('เตี้ย = ครบอายุแล้วหรือยังไม่พบอายุ', 'Low = past its term, or term not found'))}</span></div>` : `<div class="legend-block legend-marks"><span>${esc(L('เส้นหนา = ยังไม่ครบอายุ', 'Thick line = within its term'))}</span></div>`}`;
   }
   syncMapChrome();
 }
@@ -321,7 +463,10 @@ function drawChart() {
   const nameOf = id => state.byId.get(`EXD-TH-${id}`)?.name || state.byId.get(id)?.name || id;
   const el = $('chart'), province = $('province').value;
   if (state.view === 'method') el.innerHTML = methodHtml(state.data.meta.yardstick, {nameOf});
-  if (state.view === 'due') el.innerHTML = dueHtml(termFinding(state.scope).within, state.today, {selectedId: state.panel.id});
+  const lost = `<div class="chart-empty"><p>${esc(L('โหลดข้อมูลส่วนนี้ไม่สำเร็จ', 'This part did not load'))}</p></div>`;
+  if (state.view === 'ahead') el.innerHTML = state.ahead ? aheadHtml(state.ahead) : lost;
+  if (state.view === 'traffic') el.innerHTML = state.ahead ? trafficHtml(state.ahead.traffic, state.ahead.cases) : lost;
+  if (state.view === 'due') el.innerHTML = comingHtml({within: termFinding(state.scope).within, list: state.notThere, rowOf, today: state.today, highways: state.ways, selectedId: state.panel.id, roadsFirst: state.role === 'branch'});
   if (state.view === 'province') el.innerHTML = provinceHtml(byProvince(filterDecrees(state.decrees, {...values(), province: ''}, {lineOf, textOf: d => (state.texts[d.index] ??= searchText(d, state.agencies))})), {selected: province});
   if (state.view === 'year') {
     if (!state.trend) { el.innerHTML = `<div class="chart-empty"><p>${L('กำลังโหลด', 'Loading')}</p></div>`; loadTrend(); return; }
@@ -406,13 +551,36 @@ function pitchedPadding() {
 }
 const lineBounds = (line, version = state.version) => boundsOfPaths(pathsOf(shapeOf(line, version)));
 /** The decrees the first finding stands on: those within term in the province named most, else the drawn ones. */
+/**
+ * The zones the map speaks of. For whoever opens branches, with nothing open: the new roads still to come, tall where they
+ * are being built; every other zone is a faint line. Otherwise null, and a tall wall is a decree within its term.
+ */
+function loudRoads() {
+  if (state.role !== 'branch' || state.panel.mode !== 'overview') return null;
+  const list = state.coming.filter(x => lineOf(x.d));
+  return list.length ? new Map(list.map(x => [x.d.id, x])) : null;
+}
+const LEAD_KM = 45;
+const isTall = (d, loud) => (loud ? loud.get(d.id)?.state === 'building' : d.term === 'within');
 function leadDecrees() {
+  const loud = loudRoads();
+  if (loud) {
+    const building = [...loud.values()].filter(x => x.state === 'building').map(x => x.d), list = building.length ? building : [...loud.values()].map(x => x.d);
+    if ($('province').value) return list;
+    // Where most of them stand together, so the first picture shows roads and not the whole country.
+    const at = list.map(d => pointOf(lineOf(d), state.version)), near = (a, b) => Math.hypot((a[0] - b[0]) * 107, (a[1] - b[1]) * 110.6) < LEAD_KM;
+    return at.map(a => list.filter((_, i) => near(a, at[i]))).reduce((best, g) => (g.length > best.length ? g : best));
+  }
   const t = termFinding(state.scope), top = t.top?.code;
   const lead = t.within.filter(d => lineOf(d) && (!top || d.provinces.includes(top)));
   return lead.length ? lead : state.drawn;
 }
 /** What the camera frames now. */
 function focusBox() {
+  if (state.panel.mode === 'point' && state.point) {
+    const k = 1 / (111320 * Math.cos((state.point[1] * Math.PI) / 180)), z = state.result?.zones[0], r = Math.max(700, Math.min(2000, (z?.edge || 0) * 1.3)), [x, y] = state.point;
+    return {box: mergeBounds([[x - r * k, y - r / 110574, x + r * k, y + r / 110574]]), kind: 'point'};
+  }
   const line = currentLine();
   if (line) {
     const s = line.sheets[state.sheetIndex];
@@ -474,23 +642,29 @@ function wallsOf(d, line) {
 function sceneWalls() {
   const open = current();
   // While a decree is checked, its neighbours would stand in front of the printed map: they stay as lines on the ground.
-  const list = open ? (lineOf(open) ? [open] : []) : state.drawn;
-  return list.map(d => ({id: d.id, paths: wallsOf(d, lineOf(d)), color: checkColor() || kindColor(d.kind), tall: d.term === 'within', quiet: false}));
+  const loud = loudRoads(), list = open ? (lineOf(open) ? [open] : []) : loud ? [...loud.values()].map(x => x.d) : state.drawn;
+  return list.map(d => ({id: d.id, paths: wallsOf(d, lineOf(d)), color: checkColor() || kindColor(d.kind), tall: isTall(d, loud), quiet: false}));
 }
 function updateSpatialLayers() {
   if (!state.loaded) return;
   const map = state.map, code = $('province').value, open = current(), line = lineOf(open);
-  const rows = filterDecrees(state.decrees, {...values(), province: ''}, {lineOf, textOf: d => (state.texts[d.index] ??= searchText(d, state.agencies))}).flatMap(d => d.provinces.map(p => ({provinceCode: p, lineIds: [d.id]})));
+  const loud = loudRoads(), anywhere = filterDecrees(state.decrees, {...values(), province: ''}, {lineOf, textOf: d => (state.texts[d.index] ??= searchText(d, state.agencies))});
+  const rows = (loud ? roadsAhead(anywhere, rowOf, state.today, newerOf).map(x => x.d) : anywhere).flatMap(d => d.provinces.map(p => ({provinceCode: p, lineIds: [d.id]})));
   const model = state.provinceLayers?.update({rows, selectedCode: code, visible: true});
-  state.provinceLabels?.update(model && !open ? model.provinces.filter(p => p.stations > 0 || p.code === code).map(p => ({id: p.code, name: provinceName(p.code), count: num(p.stations), state: p.state, quiet: Boolean(code) && p.code !== code, labelPoint: p.feature.properties?.labelPoint || null, feature: p.feature})) : [], {selectedId: code, LngLatBounds: maplibregl.LngLatBounds});
+  state.provinceLabels?.update(model && !open ? model.provinces.filter(p => p.stations > 0 || p.code === code).map(p => ({id: p.code, name: provinceName(p.code), unit: loud ? L('ถนนใหม่ที่กำลังมา', 'new roads on the way') : '', count: num(p.stations), state: p.state, quiet: Boolean(code) && p.code !== code, labelPoint: p.feature.properties?.labelPoint || null, feature: p.feature})) : [], {selectedId: code, LngLatBounds: maplibregl.LngLatBounds});
   const ids = new Set(state.drawnIds);
   if (line) ids.add(open.index);
-  state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor()});
+  state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor(), loud: loud && [...loud.values()].map(x => x.d.index)});
   state.roadsNow?.setVisible(Boolean(line) && state.roadsOn);
   state.frames?.set(line && state.placesOn ? currentPlaces() : []);
   state.checkPoints?.set(line && state.version === 'draft' || (line && !line.aligned) ? state.checks?.[line.id] : []);
   if (line && state.mapOn) state.overlay?.show({key: line.id, sheets: line.sheets, version: versionOf(line, state.version), opacity: state.opacity, dark: theme() === 'dark'});
   else state.overlay?.hide();
+  // The highways a zone meets, with their counts: hidden while the printed map is on, which needs the ground clear.
+  const roads = open && !checking() && state.highways?.length ? (rowOf(open)?.roads || []).map(([i, distance, lng, lat]) => ({h: state.ways[i], distance, lng, lat, paths: linesOf(state.highways[state.ways[i].index])})) : [];
+  state.aheadLayers?.setRoads(roads);
+  const near = state.panel.mode === 'point' && state.result?.zones[0];
+  state.aheadLayers?.setPoint(state.point, near && near.at && near.edge > 40 ? {at: near.at, text: metresText(near.edge)} : null);
   if (state.scene) {
     state.scene.setEnabled(state.view3d);
     state.scene.setWalls(sceneWalls());
@@ -503,13 +677,14 @@ function updateSpatialLayers() {
   state.pins?.layout();
 }
 function disposeSpatial() {
-  for (const k of ['scene', 'massing', 'overlay', 'checkPoints', 'frames', 'roadsNow', 'linesLayer', 'provinceLayers']) { try { state[k]?.dispose(); } catch (e) { console.warn('dispose', k, e); } state[k] = null; }
+  for (const k of ['scene', 'massing', 'overlay', 'aheadLayers', 'checkPoints', 'frames', 'roadsNow', 'linesLayer', 'provinceLayers']) { try { state[k]?.dispose(); } catch (e) { console.warn('dispose', k, e); } state[k] = null; }
 }
 function installSpatialLayers() {
   const map = state.map, palette = basemapPalette(theme()), before = MASSING_BEFORE;
   state.loaded = true;
   state.provinceLayers = state.provinces?.features?.length ? installProvinceLayers(map, state.provinces, {fill: false, outlineBefore: before}) : null;
   state.roadsNow = installRoadsNow(map, {beforeId: before});
+  state.aheadLayers = installAheadLayers(map, window.maplibregl, {beforeId: before, color: cssVar('--map-marker-stroke', '#182327'), halo: cssVar('--map-marker-halo', '#FFFFFF')});
   state.frames = installPlaceFrames(map, {beforeId: before});
   state.linesLayer = installLines(map, lineFeatures(), {beforeId: before});
   state.massing = installMassing(map, {
@@ -531,7 +706,9 @@ function installSpatialLayers() {
 
 function renderMapStatus() {
   const s = state.overlayState, line = currentLine();
-  let text = L(`${num(state.drawn.length)} เส้นบนแผนที่ จาก ${num(state.scope.length)} ฉบับ`, `${num(state.drawn.length)} lines on the map of ${num(state.scope.length)} decrees`);
+  const loud = loudRoads();
+  let text = loud ? L(`ถนนใหม่ที่กำลังมา ${num(loud.size)} จาก ${num(state.drawn.length)} เส้นบนแผนที่`, `${num(loud.size)} new roads on the way, of ${num(state.drawn.length)} lines on the map`)
+    : L(`${num(state.drawn.length)} เส้นบนแผนที่ จาก ${num(state.scope.length)} ฉบับ`, `${num(state.drawn.length)} lines on the map of ${num(state.scope.length)} decrees`);
   if (line && state.mapOn) {
     if (s.failed) text = L('โหลดแผนที่ราชกิจจาฯ ไม่สำเร็จ ลองเลื่อนแผนที่เพื่อโหลดใหม่', 'The gazette map did not load; move the map to try again');
     else if (s.loading) text = L('กำลังวางแผนที่ราชกิจจาฯ…', 'Laying the gazette map…');
@@ -561,6 +738,7 @@ function wireMap() {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
       if (!state.loaded) return;
+      if (state.picking) { state.map.getCanvas().style.cursor = 'crosshair'; $('ray-status').hidden = true; return; }
       const ids = decreesAt(e.point), top = ids[0] || '';
       state.map.getCanvas().style.cursor = top ? 'pointer' : '';
       state.scene?.setHover(top);
@@ -570,6 +748,7 @@ function wireMap() {
   });
   state.map.on('mouseout', () => { state.scene?.setHover(''); state.linesLayer?.hover(-1); $('ray-status').hidden = true; });
   state.map.on('click', e => {
+    if (state.picking) { setPoint([e.lngLat.lng, e.lngLat.lat]); return; }
     if (!state.loaded) return;
     const ids = decreesAt(e.point);
     if (!ids.length) { state.cycle = {ids: [], cycle: 0}; return; }
@@ -581,10 +760,10 @@ function wireMap() {
 }
 function updatePins() {
   if (!state.pins) return;
-  const open = current(), rows = [], context = [];
+  const open = current(), loud = loudRoads(), rows = [], context = [];
   for (const d of state.drawn) {
     const line = lineOf(d), [lng, lat] = pointOf(line, state.version), row = {id: d.id, lng, lat, name: d.name};
-    if (open ? d.id === open.id : true) rows.push(row); else context.push(row);
+    if (open ? d.id === open.id : loud ? loud.has(d.id) : true) rows.push(row); else context.push(row);
   }
   if (open && lineOf(open) && !rows.length) { const [lng, lat] = pointOf(lineOf(open), state.version); rows.push({id: open.id, lng, lat, name: open.name}); }
   state.pins.update(checking() ? [] : rows, {contextRows: checking() ? [] : context});
@@ -611,11 +790,12 @@ function initMap() {
       if (zoom >= 12) return small ? 10 : 30;
       // Names of decrees within their term come first; the others are named only where none of those is on screen.
       const {clientWidth: w, clientHeight: h} = state.map.getContainer();
-      const n = state.drawn.filter(d => { if (d.term !== 'within') return false; const p = state.map.project(pointOf(lineOf(d), state.version)); return p.x > 0 && p.x < w && p.y > 0 && p.y < h - reservedBottom(); }).length;
+      const loud = loudRoads(), n = state.drawn.filter(d => { if (!isTall(d, loud)) return false; const p = state.map.project(pointOf(lineOf(d), state.version)); return p.x > 0 && p.x < w && p.y > 0 && p.y < h - reservedBottom(); }).length;
       return Math.min(small ? 5 : 10, n || 8);
     }, overlayLabel: L('หมุดของเส้นเขตสำรวจ ใช้ลูกศรเลือกหมุดถัดไป', 'Pins of the survey lines; use the arrow keys for the next one'),
-    altitude: row => (state.view3d && state.scene ? state.scene.heightOf(state.byId.get(row.id).term === 'within') : 0),
-    describe: row => { const d = state.byId.get(row.id); return {label: `${d.name} · ${termName(d.term)}`, shortLabel: shortName(d.name), color: kindColor(d.kind), priority: d.term === 'within' ? 2 : 1}; },
+    altitude: row => { const d = state.byId.get(row.id), loud = loudRoads(); return state.view3d && state.scene && (!loud || loud.has(d.id)) ? state.scene.heightOf(isTall(d, loud)) : 0; },
+    // A road that is coming is named with the date its agency gives, so the map says when as well as where.
+    describe: row => { const d = state.byId.get(row.id), loud = loudRoads(), x = loud?.get(d.id), due = dueText(x?.project); return {label: [d.name, x ? stateName(x.state) : termName(d.term), due ? `${due.when} ${due.note}` : ''].filter(Boolean).join(' · '), shortLabel: shortName(x ? [due?.when, roadLabel(x)].filter(Boolean).join(' · ') : d.name), color: kindColor(d.kind), priority: isTall(d, loud) ? 2 : 1}; },
     onSelect: r => selectDecree(r.id), onHover: r => { state.scene?.setHover(r ? r.id : ''); state.linesLayer?.hover(r ? state.byId.get(r.id).index : -1, state.version); renderRayStatus(r ? [r.id] : []); },
     onLayout: () => renderMapStatus(),
   });
@@ -702,25 +882,34 @@ function restoreFromURL() {
   state.version = p.get('line') === 'draft' ? 'draft' : 'aligned';
   state.view3d = p.get('view3d') !== '0';
   state.placesOn = p.get('places') === '1';
+  if (ROLES.includes(p.get('role'))) state.role = p.get('role');
+  const at = parsePoint(p.get('pt') || '');
+  if (at) { state.point = at; state.panel = {mode: 'point', id: ''}; $('check-input').value = pointText(at); readPoint(); }
   if (state.byId.has(p.get('decree'))) state.panel = {mode: 'decree', id: p.get('decree')};
 }
 function restoreFromHistory() {
   for (const f of FIELDS) $(f).value = '';
-  Object.assign(state, {view: 'method', sort: 'date', panel: {mode: 'overview', id: ''}, sheetIndex: -1, placesOn: false});
+  Object.assign(state, {view: 'ahead', sort: 'date', role: 'branch', point: null, result: null, panel: {mode: 'overview', id: ''}, sheetIndex: -1, placesOn: false});
+  $('check-input').value = '';
   restoreFromURL();
   $('toggle-3d').setAttribute('aria-pressed', String(state.view3d));
   loadChecks();
+  if (state.panel.mode !== 'overview') loadAround();
   update({fit: true});
 }
 function wireEvents() {
+  nameBoxes();
   let timer;
   for (const f of FIELDS) $(f).addEventListener(f === 'search' ? 'input' : 'change', () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { state.panel = {mode: 'overview', id: ''}; update({fit: f !== 'search'}); }, f === 'search' ? 180 : 0);
+    timer = setTimeout(() => { dropPoint(); state.panel = {mode: 'overview', id: ''}; update({fit: f !== 'search'}); }, f === 'search' ? 180 : 0);
   });
   $('filters').addEventListener('submit', e => e.preventDefault());
   $('filters').addEventListener('reset', () => setTimeout(resetFilters, 0));
-  for (const id of ['panel-view', 'filter-chips', 'crumbs', 'chart', 'mode-chips', 'result-rows']) $(id).addEventListener('click', onAction);
+  for (const id of ['panel-view', 'filter-chips', 'crumbs', 'chart', 'mode-chips', 'result-rows', 'roles']) $(id).addEventListener('click', onAction);
+  $('check-form').addEventListener('submit', submitPoint);
+  $('pick-point').onclick = () => setPicking(!state.picking);
+  $('cancel-pick').onclick = () => { setPicking(false); openMobilePanel(); };
   const tabs = [...document.querySelectorAll('[data-view]')];
   tabs.forEach((b, i) => {
     b.onclick = () => { state.view = b.dataset.view; drawChart(); saveURL(); };
@@ -750,6 +939,7 @@ function wireEvents() {
   if (media.addEventListener) media.addEventListener('change', onColor); else media.addListener(onColor);
   matchMedia('(max-width: 760px) and (orientation: portrait)').addEventListener?.('change', () => { if (!mobilePortrait()) $('panel').classList.remove('is-open'); renderPanel(); });
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.picking) { setPicking(false); $('pick-point').focus(); return; }
     if (e.key === 'Escape' && !$('results').hidden) { $('results').hidden = true; $('open-table').focus(); return; }
     if (e.target.closest?.('input, select, textarea, .station-pin, [role="tab"], .maplibregl-canvas') || !current()) return;
     if (e.key === 'ArrowRight' && e.altKey === false && e.target.closest?.('.queue')) step(1);
@@ -765,6 +955,10 @@ const PARTIAL = {
   'data/provinces.geojson': ['กรอบจังหวัด', 'แผนที่ไม่แสดงขอบจังหวัด', 'Province outlines', 'The map shows no province outlines'],
   'data/checks.json': ['จุดตรวจ', 'แผงของแต่ละฉบับไม่แสดงจุดตรวจ', 'Check points', 'A decree’s panel shows no check points'],
   'data/places.json': ['แขวงและตำบลที่ พ.ร.ฎ. ระบุ', 'แผงของแต่ละฉบับไม่แสดงกรอบและชื่อที่เส้นยังไม่ถึง', 'Subdistricts named', 'A decree’s panel shows no frames and no names of missed places'],
+  'data/ahead.json': ['ภาพข้างหน้า', 'ไม่แสดงถนนที่กำลังมา โอกาส และรถบนถนนใหญ่ รายการ พ.ร.ฎ. ยังครบ', 'The look ahead', 'Roads on the way, their odds and highway counts are missing; the decrees are complete'],
+  'data/highways.json': ['แนวทางหลวงที่นับรถ', 'แผนที่ไม่แสดงทางหลวงใกล้เขต และผลเช็กที่ดินไม่มีจำนวนรถ', 'Counted highways', 'The map shows no highways near a zone, and a land check has no traffic'],
+  'data/districts.json': ['กรอบอำเภอ', 'ผลเช็กที่ดินไม่บอกอำเภอและฉบับที่ยังไม่มีเส้น', 'District frames', 'A land check does not name the district or its decrees without a line'],
+  'people': ['ประมาณการประชากร', 'แผงไม่แสดงคนรอบแนวถึงปี 2573', 'Population projection', 'The panel does not show the people around a zone to 2030'],
   'trend': ['จำนวนฉบับรายปี', 'กราฟรายปีไม่แสดง ส่วนอื่นยังครบ', 'Decrees by year', 'The yearly chart is missing; the rest is complete'],
   'basemap': ['แผนที่ฐาน', 'ถนน แหล่งน้ำ และอาคารพื้นหลังอาจไม่แสดง ข้อมูลในแผงและตารางยังใช้ได้', 'Basemap', 'Roads, water and background buildings may be missing; the panel and the table still work'],
 };
@@ -779,17 +973,21 @@ function indexData(today) {
   state.byId = new Map(state.decrees.map(d => [d.id, d]));
   state.agencies = new Map(state.data.agencies.map(a => [a.id, a]));
   state.kinds = new Map(state.data.kinds.map(k => [k.id, k]));
+  state.links = new Map((state.ahead?.links || []).map(([i, prev, next]) => [state.decrees[i].id, {prev: state.decrees[prev] || null, next: state.decrees[next] || null}]));
+  if (state.point) readPoint();
 }
 
 async function init() {
   try {
-    const resources = ['data/landexpropriation.json', 'data/boundaries.json', 'data/provinces.geojson'];
+    const resources = ['data/landexpropriation.json', 'data/boundaries.json', 'data/provinces.geojson', 'data/ahead.json'];
     const results = await Promise.allSettled(resources.map(fetchJSON));
     if (results[0].status === 'rejected') throw results[0].reason;
     state.data = results[0].value;
     resources.forEach((r, i) => { if (i && results[i].status === 'rejected') { partial(r); console.warn('Optional dataset unavailable', r, results[i].reason); } });
     state.lines = results[1].status === 'fulfilled' ? decodeLines(results[1].value) : [];
     state.provinces = results[2].status === 'fulfilled' && results[2].value?.type === 'FeatureCollection' ? results[2].value : {type: 'FeatureCollection', features: []};
+    state.ahead = results[3].status === 'fulfilled' ? results[3].value : null;
+    state.ways = state.ahead ? zoneHighways(state.ahead) : [];
     indexData(todayInBangkok());
     registerDataNames(state);
     fillOptions();
@@ -799,7 +997,7 @@ async function init() {
     applyTheme();
     wireEvents();
     update();
-    if (state.panel.mode !== 'overview') { openMobilePanel(); loadChecks(); }
+    if (state.panel.mode !== 'overview') { openMobilePanel(); loadChecks(); loadAround(); }
     state.ready = true;
     window.dispatchEvent(new CustomEvent('citymeter:ready'));
     startMap();
@@ -810,6 +1008,6 @@ async function init() {
 }
 
 // Developer hook for a browser console (not an API; may change without notice).
-window.__citymeter = {state, get map() { return state.map; }, update, fitMap, selectDecree, setVersion, daysBetween};
+window.__citymeter = {state, get map() { return state.map; }, update, fitMap, selectDecree, setPoint, setRole, setVersion, daysBetween};
 
 init();

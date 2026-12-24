@@ -112,8 +112,8 @@ test('a printed map reaches the map library from memory, by its own address, nev
 });
 
 test('a line placed by road directions: before and after when the road helped, once when it did not, words when there is no road', () => {
-  assert.equal(zoneSentence({read: 66, zone: {used: 1, after: 3}}), 'ถนนปัจจุบันวิ่งไปตามเขต ห่างกึ่งกลางเขต 3 ม. (ห่าง 66 ม. ก่อนใช้ถนนนี้ช่วยจัด)');
-  assert.equal(zoneSentence({read: 20, zone: {used: 0, after: null}}), 'ถนนปัจจุบันวิ่งไปตามเขต ห่างกึ่งกลางเขต 20 ม. โดยไม่ได้ใช้ถนนนี้ตอนวาง');
+  assert.equal(zoneSentence({read: 66, zone: {used: 1, after: 3}}), 'ถนนปัจจุบันวิ่งไปตามเขต ห่างกึ่งกลางเขต 3\u00a0ม. (ห่าง 66\u00a0ม. ก่อนใช้ถนนนี้ช่วยจัด)');
+  assert.equal(zoneSentence({read: 20, zone: {used: 0, after: null}}), 'ถนนปัจจุบันวิ่งไปตามเขต ห่างกึ่งกลางเขต 20\u00a0ม. โดยไม่ได้ใช้ถนนนี้ตอนวาง');
   assert.match(zoneSentence({read: null, zone: {used: 0, after: null}}), /ยังวัดระยะห่างไม่ได้/);
 });
 
