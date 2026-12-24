@@ -33,7 +33,7 @@ import {aheadHtml, comingHtml, trafficHtml} from './ahead-charts.js';
 import {renderPoint, rolesHtml, decreeSummary, pointSummary, dueText, stateName, statePill, roadLabel} from './ahead-panel.js';
 import {ROLES, roadsAhead, roadsNotThere, roadState, zoneHighways, decodeHighways, linesOf, decodeDistricts, checkPoint, parsePoint, pointText, peopleOf} from './ahead.js';
 import {installAheadLayers} from './ahead-map.js';
-import {L, EN, esc, num, dateText, provinceName, metresText, methodName, termName, kindSwatch, kindToken, CHECK_TOKEN, nameHtml, link, plural} from './words.js';
+import {L, EN, esc, num, dateText, yearText, provinceName, metresText, methodName, termName, kindSwatch, kindToken, CHECK_TOKEN, nameHtml, link, plural} from './words.js';
 import {readColor, FAMILIES, READ_MIN, READ_MAX} from './scales.js';
 import {loadMapLibrary, loadThree} from './vendors.js';
 import {installStationPins} from './pins.js';
@@ -142,7 +142,7 @@ function update({fit = false} = {}) {
   state.drawn = state.scope.filter(lineOf);
   state.order = state.drawn;
   state.drawnIds = new Set(state.drawn.map(d => d.index));
-  state.notThere = state.ahead ? roadsNotThere(state.scope, rowOf, state.today, newerOf) : [];
+  state.notThere = state.ahead ? roadsNotThere(state.scope, rowOf, state.today, newerOf, state.ahead.contracts) : [];
   state.coming = state.notThere.filter(x => x.group === 'building' || x.group === 'waiting');
   state.page = 0;
   if (state.panel.mode === 'decree' && !state.byId.has(state.panel.id)) state.panel = {mode: 'overview', id: ''};
@@ -287,7 +287,7 @@ function setPoint(point, {fit = true} = {}) {
   announce(L('เช็กจุดนี้แล้ว อ่านผลในแผงข้อมูล', 'Point checked; the result is in the panel'));
 }
 function readPoint() {
-  state.result = state.point ? checkPoint(state.point, {decrees: state.decrees, lineOf, districts: state.districts, highways: state.highways, coming: state.ahead ? roadsAhead(state.decrees, rowOf, state.today, newerOf) : [], version: state.version}) : null;
+  state.result = state.point ? checkPoint(state.point, {decrees: state.decrees, lineOf, districts: state.districts, highways: state.highways, coming: state.ahead ? roadsAhead(state.decrees, rowOf, state.today, newerOf, state.ahead.contracts) : [], version: state.version}) : null;
 }
 function dropPoint() { state.point = null; state.result = null; $('check-input').value = ''; }
 function clearPoint() {
@@ -396,8 +396,8 @@ function renderMapAha() {
   if (!mobilePortrait() || sheetOpen()) { el.hidden = true; return; }
   const d = current();
   if (d) {
-    const row = rowOf(d), road = state.role === 'branch' ? roadState(row) : null, due = dueText(row?.project);
-    const line = road ? `${statePill(road)} ${esc(due ? `${due.when} ${due.note}` : row.today === undefined || road === 'widen' ? '' : L(`มีถนนแล้ว ${num(Math.round(row.today * 100))}% ของแนว`, `${num(Math.round(row.today * 100))}% of it has a road`))}` : `${termPill(d)} ${esc(d.end ? dateText(d.end) : '')}`;
+    const row = rowOf(d), road = state.role === 'branch' ? roadState(row) : null, due = dueText(row?.project, state.today);
+    const line = road ? `${statePill(road)} ${esc(due ? due.text : row.today === undefined || road === 'widen' ? '' : L(`มีถนนแล้ว ${num(Math.round(row.today * 100))}% ของแนว`, `${num(Math.round(row.today * 100))}% of it has a road`))}` : `${termPill(d)} ${esc(d.end ? dateText(d.end) : '')}`;
     el.innerHTML = `<div>${nameHtml(d.name, 'h2')}<p>${line}</p></div><button type="button" class="btn primary" data-open-panel>${L('ข้อมูล', 'Details')}</button>`;
   } else if (state.panel.mode === 'point' && state.result) {
     const z = state.result.zones[0], title = state.result.verdict === 'in' ? L('อยู่ในเขตสำรวจ', 'Inside a survey zone') : state.result.verdict === 'edge' ? L('อยู่ริมเขต', 'At the edge of a zone') : z ? L(`อยู่นอกเขต ห่าง ${metresText(z.edge)}`, `Outside, ${metresText(z.edge)} away`) : L('ไม่พบเขตที่วาดแล้วในรัศมี 2 กม.', 'No drawn zone within 2 km');
@@ -448,7 +448,7 @@ function renderLegend() {
     const loud = loudRoads(), kinds = [...state.kinds.values()].filter(k => (loud ? [...loud.values()].map(x => x.d) : state.drawn).some(d => d.kind === k.id));
     el.innerHTML = `<div class="legend-block legend-types">${kinds.map(k => `<span>${kindSwatch(k.id)}${esc(L(k.th, k.en))}</span>`).join('')}</div>
       ${state.point ? `<div class="legend-block legend-marks"><span><i class="point-mark" aria-hidden="true"></i>${esc(L('จุดที่เช็ก', 'Point checked'))}</span></div>` : ''}
-      ${loud ? `<div class="legend-block legend-marks">${state.view3d ? `<span><i class="legend-wall is-tall" aria-hidden="true"></i>${esc(L('กำลังก่อสร้าง', 'Being built'))}</span><span><i class="legend-wall" aria-hidden="true"></i>${esc(L('ยังไม่เห็นงานก่อสร้าง', 'No building in sight'))}</span>` : `<span><i class="legend-line" aria-hidden="true"></i>${esc(L('ถนนใหม่ที่กำลังมา', 'New road on the way'))}</span>`}<span><i class="legend-line is-faint" aria-hidden="true"></i>${esc(L('เขตอื่น', 'Other zones'))}</span></div>`
+      ${loud ? `<div class="legend-block legend-marks">${state.view3d ? `<span><i class="legend-wall is-tall" aria-hidden="true"></i>${esc(L('กำลังก่อสร้าง', 'Being built'))}</span><span><i class="legend-wall" aria-hidden="true"></i>${esc(L('ยังไม่เห็นงานก่อสร้าง', 'No building in sight'))}</span>` : `<span><i class="legend-line" aria-hidden="true"></i>${esc(L('ถนนใหม่ที่กำลังมา', 'New road on the way'))}</span>`}<span><i class="legend-line is-faint" aria-hidden="true"></i>${esc(L('เขตอื่น', 'Other zones'))}</span><span class="legend-note">${esc(L('ปีบนป้าย: เป้าหน่วยงานหรือปีที่ควรเผื่อ', 'Year on a label: the agency’s aim, or the year to allow for'))}</span></div>`
       : state.view3d ? `<div class="legend-block legend-marks"><span><i class="legend-wall is-tall" aria-hidden="true"></i>${esc(L('กำแพงสูง = ยังไม่ครบอายุ', 'Tall wall = within its term'))}</span><span><i class="legend-wall" aria-hidden="true"></i>${esc(L('เตี้ย = ครบอายุแล้วหรือยังไม่พบอายุ', 'Low = past its term, or term not found'))}</span></div>` : `<div class="legend-block legend-marks"><span>${esc(L('เส้นหนา = ยังไม่ครบอายุ', 'Thick line = within its term'))}</span></div>`}`;
   }
   syncMapChrome();
@@ -795,7 +795,7 @@ function initMap() {
     }, overlayLabel: L('หมุดของเส้นเขตสำรวจ ใช้ลูกศรเลือกหมุดถัดไป', 'Pins of the survey lines; use the arrow keys for the next one'),
     altitude: row => { const d = state.byId.get(row.id), loud = loudRoads(); return state.view3d && state.scene && (!loud || loud.has(d.id)) ? state.scene.heightOf(isTall(d, loud)) : 0; },
     // A road that is coming is named with the date its agency gives, so the map says when as well as where.
-    describe: row => { const d = state.byId.get(row.id), loud = loudRoads(), x = loud?.get(d.id), due = dueText(x?.project); return {label: [d.name, x ? stateName(x.state) : termName(d.term), due ? `${due.when} ${due.note}` : ''].filter(Boolean).join(' · '), shortLabel: shortName(x ? [due?.when, roadLabel(x)].filter(Boolean).join(' · ') : d.name), color: kindColor(d.kind), priority: isTall(d, loud) ? 2 : 1}; },
+    describe: row => { const d = state.byId.get(row.id), loud = loudRoads(), x = loud?.get(d.id), due = dueText(x?.project, state.today); return {label: [d.name, x ? stateName(x.state) : termName(d.term), due ? due.text : ''].filter(Boolean).join(' · '), shortLabel: shortName(x ? [x.count ? yearText(x.count.slice(0, 4)) : '', roadLabel(x)].filter(Boolean).join(' · ') : d.name), color: kindColor(d.kind), priority: isTall(d, loud) ? 2 : 1}; },
     onSelect: r => selectDecree(r.id), onHover: r => { state.scene?.setHover(r ? r.id : ''); state.linesLayer?.hover(r ? state.byId.get(r.id).index : -1, state.version); renderRayStatus(r ? [r.id] : []); },
     onLayout: () => renderMapStatus(),
   });

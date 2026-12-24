@@ -1,9 +1,9 @@
 {
   "name": "citymeter-landexpropriation",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
-  "description": "CityMETER · Land Expropriation — before signing for roadside land: is the plot in an expropriation survey zone, which new road is coming and when, and how much traffic passes. 1,817 royal decrees, 277 drafted lines, yearly road maps 2014–2026, nine years of highway counts, and each gazette map laid on today's roads",
+  "description": "CityMETER · Land Expropriation — before signing for roadside land: is the plot in an expropriation survey zone, which new road is coming and when, and how much traffic passes. 1,817 royal decrees, 277 drafted lines, yearly road maps 2014–2026, seven years of highway contracts, nine years of highway counts, and each gazette map laid on today's roads",
   "engines": {
     "node": ">=20.0.0"
   },

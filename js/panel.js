@@ -15,7 +15,7 @@
 import {L, esc, num, dec, dateText, provinceName, metresText, methodName, termName, termSentence, TERM_TONE, kindSwatch, nameHtml, link, plural} from './words.js';
 import {readColor} from './scales.js';
 import {daysBetween, heading, versionOf, reachOf, distanceOf, LOOK_M, REACH_M} from './model.js';
-import {leadHtml, comingSection, yearsSection, bypassSection, renewText, outlookHtml} from './ahead-panel.js';
+import {leadHtml, comingSection, workSection, yearsSection, bypassSection, renewText, outlookHtml} from './ahead-panel.js';
 import {lineMargin} from './ahead.js';
 
 const readChip = m => { const c = readColor(m); return c ? `<i class="read-chip" style="background:${c.fill}" aria-hidden="true"></i>` : '<i class="read-chip is-none" aria-hidden="true"></i>'; };
@@ -94,7 +94,7 @@ const provinceSection = ({provinces, selectedProvince}) => (provinces.length > 1
   <button type="button" class="btn quiet" data-action="open-chart" data-id="province">${L('ดูทุกจังหวัด', 'Every province')}</button></section>` : '');
 
 export function sourcesHtml(meta, ahead = null) {
-  const more = ahead ? [...ahead.meta.sources, ahead.traffic.source].map(s => ({...s, use: s.license, useEn: s.license})) : [];
+  const more = ahead ? [...ahead.meta.sources, ahead.traffic.source, ahead.contracts?.source].filter(Boolean).map(s => ({...s, use: s.license || '', useEn: s.license || ''})) : [];
   return `<details class="sources"><summary>${L('แหล่งข้อมูลและวันที่', 'Sources and dates')}</summary><ul>${[...meta.sources, ...more].map(s => `<li>${s.url ? link(s.url, L(s.th, s.en)) : esc(L(s.th, s.en))} <small>${esc(`${s.useEn ? L(s.use, s.useEn) : L(s.use, '')} · ${L('ตรวจ', 'checked')} ${dateText(s.checked)}`.replace(/^ · /, ''))}</small></li>`).join('')}</ul></details>`;
 }
 export const limitsHtml = () => `<p class="limits">${esc(L('เส้นบนแผนที่ถอดจากภาพแผนที่ท้าย พ.ร.ฎ. เพื่อให้ตรวจ ไม่ใช่แนวเขตตามกฎหมาย และเขตสำรวจไม่ใช่ที่ดินที่ถูกเวนคืนจริง ให้ยืนยันกับหน่วยงานก่อนตัดสินใจเรื่องที่ดิน', 'Lines were read from the maps annexed to the decrees, for checking. They are not the legal boundary, and a survey zone is not the land actually taken. Confirm with the agency before deciding about land.'))}</p>`;
@@ -102,8 +102,8 @@ export const limitsHtml = () => `<p class="limits">${esc(L('เส้นบน�
 /** m: {finding, total, drawn, today, filtered, place, yard, far, short: {only, checked, count, list}, kinds, kindCounts, selectedKind, provinces, selectedProvince, meta, role, ahead, coming, highways} */
 export function renderOverview(m) {
   if (!m.total) return firstFinding(m);
-  const coming = m.ahead ? comingSection({list: m.coming, highways: m.highways}) : '', years = m.ahead ? yearsSection(m.ahead) : '', bypass = m.ahead ? bypassSection(m.ahead.cases, m.ahead.traffic.years) : '', due = dueSection(m);
-  const first = m.short.only ? shortSection(m) + due : {branch: coming + bypass + years + due, land: due + coming + years, bank: due + coming + years, local: due + coming}[m.role] ?? due + coming;
+  const coming = m.ahead ? comingSection({list: m.coming, highways: m.highways, today: m.today}) : '', years = m.ahead ? yearsSection(m.ahead) : '', work = m.ahead ? workSection(m.ahead.contracts) : '', bypass = m.ahead ? bypassSection(m.ahead.cases, m.ahead.traffic.years) : '', due = dueSection(m);
+  const first = m.short.only ? shortSection(m) + due : {branch: coming + work + bypass + years + due, land: due + coming + work + years, bank: due + coming + work + years, local: due + coming + work}[m.role] ?? due + coming;
   return firstFinding(m) + first + kindSection(m) + provinceSection(m) + coverageSection(m)
     + `<details class="fold"${m.short.only ? ' open' : ''}><summary>${L('เส้นบนแผนที่แม่นแค่ไหน', 'How accurate the lines are')}</summary>${checkSection(m)}</details>` + limitsHtml() + sourcesHtml(m.meta, m.ahead);
 }

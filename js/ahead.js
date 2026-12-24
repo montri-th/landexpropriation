@@ -7,6 +7,9 @@
  *                the decree), `unread` (the line is not placed well enough to say). Never a guess: null means no road work.
  *   chance     — of the zones in the same state on an earlier map, how many had a road four years later. The latest round
  *                is shown first, because the earlier rounds promised more than came true (data/ahead.json `rounds`).
+ *   allowance  — a road the Department of Highways is building gets the time that contracts this far along still took: a
+ *                quarter of the work left has meant about one more year, three left about four. The date of the contract is
+ *                always told first; half of them ran past it.
  *   traffic    — next years are the last count with the range that eight in ten counting points stayed in. A straight
  *                line did worse on past years, so none is drawn.
  *   a point    — inside a drafted zone, at its edge, or outside; never "clear": decrees of the district without a line
@@ -58,29 +61,48 @@ export function quietChance(open) {
   return {last: sum(open.rounds.slice(-1)), before: sum(open.rounds.slice(0, -1)), from: open.rounds[open.rounds.length - 1][0], to: open.rounds[open.rounds.length - 1][1]};
 }
 
+/** The last day a date can mean: “2028” → 2028-12-31, “2028-11” → 2028-11-30. */
+export const lastDay = iso => (!iso ? '' : iso.length === 4 ? `${iso}-12-31` : iso.length === 7 ? new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5)), 0)).toISOString().slice(0, 10) : iso);
+/**
+ * How long to allow for a road under construction, or null. Only for contracts of the Department of Highways (`doh`), whose
+ * November reports were followed for seven years: {until, years, done, band: [from, to], all, fresh}. `done` is the slowest
+ * section, since the road is through when the last one is; `all` and `fresh` say how many contracts in that band, of every
+ * kind and of new roads and bypasses alone, were finished within `years`.
+ */
+export function allowance(project, contracts) {
+  if (!contracts || project?.stage !== 'build' || !project.doh || !project.done) return null;
+  const done = project.done[0], i = contracts.bands.findIndex(([lo, hi]) => done >= lo && (done < hi || hi === 100));
+  if (i < 0) return null;
+  const [lo, hi, years, shares] = contracts.bands[i], count = ([hit, of]) => ({hit, of}), [y, m = '12'] = project.asOf.split('-');
+  return {until: `${Number(y) + years}-${m}`, years, done, band: [lo, hi], all: count(shares[years - 1]), fresh: count(contracts.newRoads.bands[i][years - 1])};
+}
+/** Budget years of the national plan that begin more than this many years from now are not a road on its way soon. */
+export const FAR_YEARS = 4;
 const ORDER = {build: 0, budget: 1, land: 2, approve: 3, unknown: 4};
 /** A decree this old whose road is still missing is no longer called a road on its way, unless its agency reports work. */
 export const OLD_YEARS = 15;
 /**
  * Decrees for a new road that is not there yet. `group`: building (the agency or the map says so) · waiting · old (over
- * fifteen years without a road and no word from the agency) · stopped (the agency's plan drops it). Those being built
- * come first, by the date the agency gives, then by how far the work has come; the rest by the day of the decree.
- * A decree whose project was decreed again is left out when the later zone is drawn (`newer`): one road, one row.
+ * fifteen years without a road and no word from the agency) · stopped (the agency's plan drops it); `far` marks a waiting
+ * road whose budget begins more than four years on. Those being built come first, by the day to count on (the allowance,
+ * else the agency's date while it is still ahead), then by how far the work has come; the rest by stage and by the day of
+ * the decree. A decree whose project was decreed again is left out when the later zone is drawn (`newer`): one road, one row.
  */
-export function roadsNotThere(decrees, rowOf, today, newer = () => null) {
-  const out = [];
+export function roadsNotThere(decrees, rowOf, today, newer = () => null, contracts = null) {
+  const out = [], year = Number(today.slice(0, 4));
   for (const d of decrees) {
     const row = rowOf(d), state = roadState(row), project = row?.project || null;
     if (newer(d)) continue;
     if (state !== 'building' && state !== 'notyet' && state !== 'partly') continue;
-    const group = state === 'building' ? 'building' : project?.stage === 'stopped' ? 'stopped' : !project && Number(today.slice(0, 4)) - Number(d.date.slice(0, 4)) - (today.slice(5) < d.date.slice(5) ? 1 : 0) >= OLD_YEARS ? 'old' : 'waiting';
-    out.push({d, row, state, group, project, due: project?.due?.[0] || '', done: project?.done || null});
+    const group = state === 'building' ? 'building' : project?.stage === 'stopped' ? 'stopped' : !project && year - Number(d.date.slice(0, 4)) - (today.slice(5) < d.date.slice(5) ? 1 : 0) >= OLD_YEARS ? 'old' : 'waiting';
+    const allow = allowance(project, contracts), due = lastDay(project?.due?.[0]);
+    out.push({d, row, state, group, project, allow, far: group === 'waiting' && Boolean(project?.plan) && project.plan[0] > year + FAR_YEARS, count: allow ? lastDay(allow.until) : due >= today ? due : '', done: project?.done || null});
   }
-  const place = {building: 0, waiting: 1, stopped: 2, old: 3}, rank = x => place[x.group] * 10 + (x.group === 'waiting' ? ORDER[x.project?.stage] ?? 4 : 0);
-  return out.sort((a, b) => rank(a) - rank(b) || (a.due || '9999').localeCompare(b.due || '9999') || (b.done?.[0] || 0) - (a.done?.[0] || 0) || b.d.date.localeCompare(a.d.date) || a.d.id.localeCompare(b.d.id));
+  const place = {building: 0, waiting: 1, stopped: 2, old: 3}, rank = x => place[x.group] * 10 + (x.group === 'waiting' ? (x.far ? 9 : ORDER[x.project?.stage] ?? 4) : 0);
+  return out.sort((a, b) => rank(a) - rank(b) || (a.count || '9999').localeCompare(b.count || '9999') || (b.done?.[0] || 0) - (a.done?.[0] || 0) || b.d.date.localeCompare(a.d.date) || a.d.id.localeCompare(b.d.id));
 }
 /** The new roads on their way: being built, or waiting and decreed within the last fifteen years. */
-export const roadsAhead = (decrees, rowOf, today, newer) => roadsNotThere(decrees, rowOf, today, newer).filter(x => x.group === 'building' || x.group === 'waiting');
+export const roadsAhead = (decrees, rowOf, today, newer, contracts) => roadsNotThere(decrees, rowOf, today, newer, contracts).filter(x => x.group === 'building' || x.group === 'waiting');
 
 /* ---------- highways ---------- */
 
