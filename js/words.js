@@ -34,7 +34,7 @@ export const plural = (n, one, many) => (Number(n) === 1 ? one : many);
 /** A name as the gazette writes it: Thai on both pages, marked so a screen reader reads it as Thai. */
 export const nameHtml = (text, tag = 'span', attrs = '') => `<${tag}${EN ? ' lang="th" translate="no"' : ''}${attrs ? ` ${attrs}` : ''}>${esc(text)}</${tag}>`;
 
-const safeURL = value => { try { const u = new URL(value); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
+const safeURL = value => { try { const u = new URL(value); return u.protocol === 'https:' && !/(^|\.)github(usercontent)?\.com$/.test(u.hostname) ? u.href : ''; } catch { return ''; } };
 export function link(url, label, cls = 'source-link') {
   const u = safeURL(url);
   return u ? `<a class="${cls}" href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>` : '';

@@ -95,7 +95,7 @@ const provinceSection = ({provinces, selectedProvince}) => (provinces.length > 1
 
 export function sourcesHtml(meta, ahead = null) {
   const more = ahead ? [...ahead.meta.sources, ahead.traffic.source, ahead.contracts?.source].filter(Boolean).map(s => ({...s, use: s.license || '', useEn: s.license || ''})) : [];
-  return `<details class="sources"><summary>${L('แหล่งข้อมูลและวันที่', 'Sources and dates')}</summary><ul>${[...meta.sources, ...more].map(s => `<li>${s.url ? link(s.url, L(s.th, s.en)) : esc(L(s.th, s.en))} <small>${esc(`${s.useEn ? L(s.use, s.useEn) : L(s.use, '')} · ${L('ตรวจ', 'checked')} ${dateText(s.checked)}`.replace(/^ · /, ''))}</small></li>`).join('')}</ul></details>`;
+  return `<details class="sources"><summary>${L('แหล่งข้อมูลและวันที่', 'Sources and dates')}</summary><ul>${[...meta.sources, ...more].map(s => `<li>${(s.url && link(s.url, L(s.th, s.en))) || esc(L(s.th, s.en))} <small>${esc(`${s.useEn ? L(s.use, s.useEn) : L(s.use, '')} · ${L('ตรวจ', 'checked')} ${dateText(s.checked)}`.replace(/^ · /, ''))}</small></li>`).join('')}</ul></details>`;
 }
 export const limitsHtml = () => `<p class="limits">${esc(L('เส้นบนแผนที่ถอดจากภาพแผนที่ท้าย พ.ร.ฎ. เพื่อให้ตรวจ ไม่ใช่แนวเขตตามกฎหมาย และเขตสำรวจไม่ใช่ที่ดินที่ถูกเวนคืนจริง ให้ยืนยันกับหน่วยงานก่อนตัดสินใจเรื่องที่ดิน', 'Lines were read from the maps annexed to the decrees, for checking. They are not the legal boundary, and a survey zone is not the land actually taken. Confirm with the agency before deciding about land.'))}</p>`;
 

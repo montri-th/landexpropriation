@@ -12,7 +12,6 @@ export default {
     'กำลังโหลดข้อมูล': 'Loading data',
     'กำลังอ่านรายการ พ.ร.ฎ. และเส้นเขตสำรวจ หากรอนาน เปิดเว็บสาธารณะได้จากลิงก์นี้': 'Reading the decrees and the survey lines. If this takes long, open the public site from this link',
     'ลองโหลดใหม่': 'Try again',
-    'ดูที่มาใน GitHub': 'See the source on GitHub',
     'รายละเอียดเพื่อแจ้งปัญหา': 'Details for a report',
     'หน้านี้ต้องใช้ JavaScript เพื่ออ่านข้อมูลและแสดงแผนที่ กรุณาเปิด JavaScript แล้วลองใหม่ หรือเปิดลิงก์เว็บสาธารณะด้านบน': 'This page needs JavaScript to read the data and draw the map. Turn it on and try again, or open the public link above',
     'แผนที่เขตสำรวจเวนคืน': 'Map of expropriation survey zones',
@@ -100,7 +99,6 @@ export default {
     'Tab ไปยังปุ่ม · ลูกศรเลื่อนระหว่างหมุด · Enter เลือก · Escape ปิด': 'Tab moves between buttons · arrows move between pins · Enter selects · Escape closes',
     'Tab ไปยังปุ่ม': 'Tab moves between buttons', 'ลูกศรเลื่อนระหว่างหมุด': 'arrows move between pins', 'Enter เลือก': 'Enter selects', 'Escape ปิด': 'Escape closes',
     'เว็บ Land Expropriation': 'Land Expropriation site',
-    'ที่มาใน GitHub': 'Source on GitHub',
     'วิธีจัดทำข้อมูล': 'How the data is made',
     // Control titles (js/navigation.js)
     'ปรับแผนที่ให้เห็นทุกเส้นตามตัวกรอง': 'Fit the map to every line in the filter',
