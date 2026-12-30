@@ -102,6 +102,7 @@ const currentPlaces = () => {
 };
 /** What data/ahead.json holds of a decree: the road along its zone, the highways it meets, its project. */
 const rowOf = d => (d && state.ahead?.rows[d.id]) || null;
+const railOf = d => (d && state.impact?.rail?.[d.id]) || null;
 const linkOf = d => state.links?.get(d.id) || null;
 /** The latest drawn decree of the same project after this one, or null. */
 const newerOf = d => { let found = null; for (let n = linkOf(d)?.next, hops = 0; n && hops < 9; n = linkOf(n)?.next, hops++) if (rowOf(n)) found = n; return found; };
@@ -304,7 +305,7 @@ function setRole(role) {
 }
 /** What the page speaks of now (js/topics.js); the districts come with the first look as local government. */
 function readTopic() {
-  state.topic = topicOf(state.role, {scope: state.scope, lineOf, coming: state.coming, rowOf, linkOf, today: state.today, decrees: state.decrees, districts: state.districts});
+  state.topic = topicOf(state.role, {scope: state.scope, lineOf, coming: state.coming, rowOf, linkOf, railOf, today: state.today, decrees: state.decrees, districts: state.districts});
   if (state.role === 'local') loadDistricts();
 }
 /** The topic while nothing is open, or null: then a thick line is a decree within its term. */
@@ -327,8 +328,9 @@ function openJunction(i, button) {
   closeMobilePanel();
   state.map?.easeTo({center: at, zoom: 15.2, padding: cameraPadding(), duration: animate() ? 900 : 0});
 }
-/** Where the open zone meets counted highways, as data/impact.json lists them: [{at, road}]. */
-const junctionsOf = d => { const j = d && state.impact?.zones?.[d.id]?.junctions, roads = (rowOf(d)?.roads || []).filter(r => r[1] === 0); return j ? j.map((x, k) => ({road: x.road, at: roads[k] ? [roads[k][2], roads[k][3]] : null})) : []; };
+const nearGate = () => (current()?.kind === 'rail' ? L('นอกเขต ใกล้สถานี', 'Outside, near a station') : L('นอกเขต ใกล้จุดพบถนนใหญ่', 'Outside, near a busy crossing'));
+/** The gates of the open zone, as data/impact.json lists them: where it meets counted highways, or its stations: [{at, road, station}]. */
+const junctionsOf = d => { const j = d && state.impact?.zones?.[d.id]?.junctions, roads = (rowOf(d)?.roads || []).filter(r => r[1] === 0); return j ? j.map((x, k) => ({road: x.road, station: x.station, at: x.at || (roads[k] ? [roads[k][2], roads[k][3]] : null)})) : []; };
 /** Check one point: the panel answers at once with the drawn zones, then with the district and the highways as they load. */
 function setPoint(point, {fit = true} = {}) {
   state.point = point;
@@ -428,7 +430,7 @@ function peopleInView() {
 const aheadModel = () => ({ahead: state.ahead, today: state.today, highways: state.ways, highwayMeta: state.ahead?.traffic, role: state.role, linkOf});
 const pointModel = () => ({result: state.result, rowOf, ahead: state.ahead, highways: state.highways, highwayMeta: state.ahead?.traffic, districtMeta: state.districtMeta, people: peopleInView()[0]?.data || null, role: state.role, today: state.today, loading: state.districts === null, limits: limitsHtml()});
 async function copySummary(button) {
-  const url = location.href, d = current(), text = d ? decreeSummary(d, {...aheadModel(), row: rowOf(d), who: whoLines(d, state.impact)}, url) : pointSummary(pointModel(), url), label = button.textContent;
+  const url = location.href, d = current(), text = d ? decreeSummary(d, {...aheadModel(), row: rowOf(d), rail: railOf(d), who: whoLines(d, state.impact)}, url) : pointSummary(pointModel(), url), label = button.textContent;
   try { await navigator.clipboard.writeText(text); button.textContent = L('คัดลอกแล้ว', 'Copied'); announce(L('คัดลอกสรุปแล้ว', 'Summary copied')); }
   catch { button.textContent = L('คัดลอกไม่ได้ในเบราว์เซอร์นี้', 'This browser does not allow copying'); }
   setTimeout(() => { if (button.isConnected) button.textContent = label; }, 2400);
@@ -444,7 +446,7 @@ function overviewModel() {
     kindCounts.set(d.kind, e);
   }
   return {finding: termFinding(state.scope), total: state.scope.length, drawn: state.drawn.length, today: state.today, filtered: FIELDS.some(k => f[k]), place: f.province ? provinceName(f.province) : '',
-    yard: state.data.meta.yardstick, far: farthest(state.scope, lineOf), short: shortModel(f.method === 'short'), kinds: state.kinds, kindCounts, selectedKind: f.kind, provinces: byProvince(state.scope), selectedProvince: f.province, meta: state.data.meta,
+    yard: state.data.meta.yardstick, scope: state.scope, far: farthest(state.scope, lineOf), short: shortModel(f.method === 'short'), kinds: state.kinds, kindCounts, selectedKind: f.kind, provinces: byProvince(state.scope), selectedProvince: f.province, meta: state.data.meta,
     role: state.role, ahead: state.ahead, coming: state.coming, highways: state.ways, topic: state.topic, impact: state.impact, sort: state.impactSort[state.role], rowOf};
 }
 /** Drawn decrees whose line can be compared with the subdistricts named, and those that miss one, the largest gap first. */
@@ -458,7 +460,7 @@ function renderPanel() {
     const position = state.order.findIndex(x => x.id === d.id);
     $('panel-view').innerHTML = renderDecree(d, {line, today: state.today, kinds: state.kinds, agencies: state.agencies, review: state.data.review[d.id], version: state.version, mapOn: mapShown(), proof: state.proof, roadsOn: roadsShown(),
       opacity: state.opacity, checks: state.checks?.[d.id], places: currentPlaces(), placesOn: state.placesOn, position: Math.max(0, position), count: position >= 0 ? state.order.length : 0, sheetIndex: state.sheetIndex,
-      outlook: state.ahead ? {...aheadModel(), row: rowOf(d), people: peopleInView()} : null, role: state.role, backTo: state.point ? 'point' : 'overview',
+      outlook: state.ahead ? {...aheadModel(), row: rowOf(d), rail: railOf(d), people: peopleInView()} : null, role: state.role, backTo: state.point ? 'point' : 'overview',
       impact: state.impact ? {impact: state.impact, places: state.impactPlaces ? placesOf(state.impactPlaces, d.id) : null, group: state.impactGroup, junction: state.junction} : null});
     const range = $('map-opacity');
     if (range) range.oninput = () => { state.opacity = Number(range.value) / 100; state.overlay?.setOpacity(state.opacity); };
@@ -532,7 +534,7 @@ function renderLegend() {
       ${!mapShown() && rowOf(current())?.roads?.length ? `<span><i class="legend-highway" aria-hidden="true"></i>${esc(L('ทางหลวงที่นับรถ คัน/วัน', 'Counted highway, vehicles/day'))}</span>` : ''}
       ${who.in ? `<span><i class="legend-who" style="--kind-color:var(--${kindToken(current().kind)}-fill)" aria-hidden="true"></i>${esc(L('อยู่ในเส้นร่าง', 'Inside the line'))}</span>` : ''}
       ${who.edge ? `<span><i class="legend-who is-edge" style="--kind-color:var(--${kindToken(current().kind)}-fill)" aria-hidden="true"></i>${esc(L('ริมเขต', 'At its edge'))}</span>` : ''}
-      ${who.junction ? `<span><i class="legend-who is-near" aria-hidden="true"></i>${esc(L('นอกเขต ใกล้จุดพบถนนใหญ่', 'Outside, near a busy crossing'))}</span>` : ''}
+      ${who.junction ? `<span><i class="legend-who is-near" aria-hidden="true"></i>${esc(nearGate())}</span>` : ''}
       ${frames.some(p => !p.missed) ? `<span><i class="legend-frame" aria-hidden="true"></i>${esc(L('แขวงหรือตำบลที่ระบุ', 'Subdistrict named'))}</span>` : ''}
       ${frames.some(p => p.missed) ? `<span><i class="legend-frame is-missed" aria-hidden="true"></i>${esc(L('ระบุ แต่เส้นยังไม่ถึง', 'Named, not reached'))}</span>` : ''}
       ${pts.some(c => c[4]) ? `<span><i class="legend-point is-held" aria-hidden="true"></i>${esc(L('จุดตรวจ', 'Check point'))}</span>` : ''}
@@ -738,7 +740,7 @@ function updateSpatialLayers() {
   const map = state.map, code = $('province').value, open = current(), line = lineOf(open);
   const t = topic(), loud = loudLines(), anywhere = filterDecrees(state.decrees, {...values(), province: ''}, {lineOf, textOf: d => (state.texts[d.index] ??= searchText(d, state.agencies))});
   // The chips count the topic in every province, also while one of them is chosen.
-  const country = t && topicOf(state.role, {scope: anywhere, lineOf, coming: state.role === 'branch' ? roadsAhead(anywhere, rowOf, state.today, newerOf) : [], rowOf, linkOf, today: state.today, decrees: state.decrees, districts: state.districts});
+  const country = t && topicOf(state.role, {scope: anywhere, lineOf, coming: state.role === 'branch' ? roadsAhead(anywhere, rowOf, state.today, newerOf) : [], rowOf, linkOf, railOf, today: state.today, decrees: state.decrees, districts: state.districts});
   const rows = country?.districts ? country.districts.map(x => ({provinceCode: x.province, lineIds: [x.code]})) : (country ? country.all.map(x => x.d) : anywhere).flatMap(d => d.provinces.map(p => ({provinceCode: p, lineIds: [d.id]})));
   const unit = {branch: L('ถนนใหม่ที่กำลังมา', 'new roads on the way'), land: L('เขตยังไม่ครบอายุ', 'zones within term'), bank: L('เขตต้องทวน', 'zones to review'), local: country?.districts ? L('อำเภอถูกระบุ', 'districts named') : L('ฉบับ', 'decrees')}[country?.role] || '';
   const model = state.provinceLayers?.update({rows, selectedCode: code, visible: true});
@@ -827,7 +829,7 @@ function renderRayStatus(ids, cycle = 0) {
 /** The name of a place under the pointer, and where it stands. */
 function renderPlaceStatus({name, group, where}) {
   const el = $('ray-status');
-  el.innerHTML = `<span class="ray-name">${name ? nameHtml(name) : esc(L(GROUP[group].th, GROUP[group].en))}<small>${esc([name ? L(GROUP[group].th, GROUP[group].en) : '', {in: L('อยู่ในเส้นร่าง', 'inside the drafted line'), edge: L('ริมเขต', 'at the edge'), junction: L('นอกเขต ใกล้จุดพบถนนใหญ่', 'outside, near a busy crossing')}[where]].filter(Boolean).join(' · '))}</small></span>`;
+  el.innerHTML = `<span class="ray-name">${name ? nameHtml(name) : esc(L(GROUP[group].th, GROUP[group].en))}<small>${esc([name ? L(GROUP[group].th, GROUP[group].en) : '', {in: L('อยู่ในเส้นร่าง', 'inside the drafted line'), edge: L('ริมเขต', 'at the edge'), junction: nearGate()}[where]].filter(Boolean).join(' · '))}</small></span>`;
   el.hidden = false;
 }
 function wireMap() {

@@ -18,7 +18,7 @@ import {L, esc, num, dec, dateText, provinceName, metresText, methodName, termNa
 import {readColor} from './scales.js';
 import {daysBetween, heading, versionOf, reachOf, distanceOf, LOOK_M, REACH_M} from './model.js';
 import {leadHtml, comingSection, workSection, yearsSection, bypassSection, renewText, outlookHtml, checklistHtml, decreeContext} from './ahead-panel.js';
-import {bankLead, localLead, districtSection, zonesByWho, pastSection, whoHtml, gainHtml, doneHtml} from './impact-panel.js';
+import {bankLead, localLead, districtSection, zonesByWho, pastSection, stationSection, whoHtml, gainHtml, doneHtml} from './impact-panel.js';
 import {lineMargin} from './ahead.js';
 
 const readChip = m => { const c = readColor(m); return c ? `<i class="read-chip" style="background:${c.fill}" aria-hidden="true"></i>` : '<i class="read-chip is-none" aria-hidden="true"></i>'; };
@@ -101,20 +101,20 @@ const provinceSection = ({provinces, selectedProvince}) => (provinces.length > 1
   <ul class="kind-list">${provinces.slice(0, 6).map(p => `<li><button type="button" class="kind-row" data-action="province" data-id="${esc(p.code)}"><i class="province-frame" aria-hidden="true"></i><span>${esc(provinceName(p.code))}</span><b class="data-number">${num(p.count)}</b></button></li>`).join('')}</ul>
   <button type="button" class="btn quiet" data-action="open-chart" data-id="province">${L('ดูทุกจังหวัด', 'Every province')}</button></section>` : '');
 
-export function sourcesHtml(meta, ahead = null) {
-  const more = ahead ? [...ahead.meta.sources, ahead.traffic.source, ahead.contracts?.source].filter(Boolean).map(s => ({...s, use: s.license || '', useEn: s.license || ''})) : [];
+export function sourcesHtml(meta, ahead = null, impact = null) {
+  const more = [...(ahead ? [...ahead.meta.sources, ahead.traffic.source, ahead.contracts?.source].filter(Boolean).map(s => ({...s, use: s.license || '', useEn: s.license || ''})) : []), ...(impact?.meta.sources || [])];
   return `<details class="sources"><summary>${L('แหล่งข้อมูลและวันที่', 'Sources and dates')}</summary><ul>${[...meta.sources, ...more].map(s => `<li>${(s.url && link(s.url, L(s.th, s.en))) || esc(L(s.th, s.en))} <small>${esc(`${s.useEn ? L(s.use, s.useEn) : L(s.use, '')} · ${L('ตรวจ', 'checked')} ${dateText(s.checked)}`.replace(/^ · /, ''))}</small></li>`).join('')}</ul></details>`;
 }
 export const limitsHtml = () => `<p class="limits">${esc(L('เส้นบนแผนที่ถอดจากภาพแผนที่ท้าย พ.ร.ฎ. เพื่อให้ตรวจ ไม่ใช่แนวเขตตามกฎหมาย และเขตสำรวจไม่ใช่ที่ดินที่ถูกเวนคืนจริง ให้ยืนยันกับหน่วยงานก่อนตัดสินใจเรื่องที่ดิน', 'Lines were read from the maps annexed to the decrees, for checking. They are not the legal boundary, and a survey zone is not the land actually taken. Confirm with the agency before deciding about land.'))}</p>`;
 
-/** m: {finding, total, drawn, today, filtered, place, yard, far, short: {only, checked, count, list}, kinds, kindCounts, selectedKind, provinces, selectedProvince, meta, role, ahead, coming, highways, topic, impact, sort, rowOf} */
+/** m: {finding, total, drawn, today, filtered, place, yard, scope, far, short: {only, checked, count, list}, kinds, kindCounts, selectedKind, provinces, selectedProvince, meta, role, ahead, coming, highways, topic, impact, sort, rowOf} */
 export function renderOverview(m) {
   if (!m.total) return firstFinding(m);
   const coming = m.ahead ? comingSection({list: m.coming, highways: m.highways, today: m.today}) : '', years = m.ahead ? yearsSection(m.ahead) : '', work = m.ahead ? workSection(m.ahead.contracts) : '', bypass = m.ahead ? bypassSection(m.ahead.cases, m.ahead.traffic.years) : '', due = dueSection(m);
   const who = zonesByWho(m), named = m.role === 'local' && m.topic ? districtSection(m) : '';
-  const first = m.short.only ? shortSection(m) + due : {branch: coming + pastSection(m.impact) + work + bypass + years + due, land: who + due + coming + work, bank: who + due, local: named + who + due}[m.role] ?? due + coming;
+  const first = m.short.only ? shortSection(m) + due : {branch: coming + stationSection(m) + pastSection(m.impact) + work + bypass + years + due, land: who + due + coming + work, bank: who + due, local: named + who + due}[m.role] ?? due + coming;
   return firstFinding(m) + first + kindSection(m) + provinceSection(m) + coverageSection(m)
-    + `<details class="fold"${m.short.only ? ' open' : ''}><summary>${L('เส้นบนแผนที่แม่นแค่ไหน', 'How accurate the lines are')}</summary>${checkSection(m)}</details>` + limitsHtml() + sourcesHtml(m.meta, m.ahead);
+    + `<details class="fold"${m.short.only ? ' open' : ''}><summary>${L('เส้นบนแผนที่แม่นแค่ไหน', 'How accurate the lines are')}</summary>${checkSection(m)}</details>` + limitsHtml() + sourcesHtml(m.meta, m.ahead, m.impact);
 }
 
 /* ---------- one decree ---------- */

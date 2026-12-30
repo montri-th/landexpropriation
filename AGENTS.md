@@ -11,7 +11,7 @@ Read `PRODUCT_STATEMENT.md` and `DATA_METHOD.md` before changing what the first 
 
 ## Who reads it, and what the first screen argues
 
-- Four readers, one row of chips (`ROLES` in `js/ahead.js`): `branch` (whoever opens roadside branches: petrol stations, drive-thrus, roadside stores — the default), `land`, `bank`, `local`. A role changes the first finding, the order of the panel, what the map speaks of and the suggestions before signing. It never changes a measured figure.
+- Four readers, one row of chips (`ROLES` in `js/ahead.js`): `branch` (whoever opens roadside branches: petrol stations, drive-thrus, roadside stores — the default), `land`, `bank`, `local`. A role changes the question and the number under the buttons (`roleAnswer`), the first finding, the list, what the map speaks of (`js/topics.js` `topicOf`: thick lines, labels, legend, province chips, camera), the order of an open decree and the suggestions before signing. It never changes a measured figure. A press on a chip must change something a reader sees at once, on a phone too (at the owner's request, 2026-12-30).
 - For `branch` the map speaks of the new roads on their way: a thick line = being built, a dashed one = no building in sight, every other zone a faint line that can still be pressed. For the other roles a thick line is a decree within its term. The legend prints which one is on.
 - The printed map is off when a decree opens (`mapOn`): it is how a reader checks a line, one press away, not what the page opens with.
 
@@ -25,6 +25,17 @@ Read `PRODUCT_STATEMENT.md` and `DATA_METHOD.md` before changing what the first 
 - A checked point is inside, at the edge (within the line's own margin, `lineMargin`), or so many metres outside. Never write that a plot is clear: always list the decrees of its district that have no line.
 - Suggestions stay under their own heading (ข้อเสนอก่อนเซ็น), apart from what was measured, and are never legal or investment advice.
 - `scripts/build-ahead.py` writes `data/ahead.json`, `data/highways.json` and `data/districts.json`; tests hold the shares, so a rebuild that moves them must say why in `DATA_METHOD.md` §10.
+
+## Who stands in a zone, who stands to gain, and the past
+
+- `data/impact.json` and `data/impact-places.json` come from `scripts/build-impact.mjs`, which reads clones of the sibling demos with their own code (`scripts/family-places.mjs`). The commits it read are in the file. Rebuild after those demos release data; it is the last demo of a round to be built, since nothing reads from it.
+- Words: “ในเส้นร่าง” (inside the drafted line) and “ริมเขต” (at its edge, within `lineMargin`), never “ถูกเวนคืน”. The list is what CityMETER knows, not who loses land, and says so beside it. People come from a model: “ราว”, two figures.
+- An agency's own count stands apart from ours, with its day, its page, its scope and its own unit (`scripts/official-figures.json`: หลัง, ราย and รายการ are three things). A figure is added there only from a page or a sentence copied from it; targets of one budget year and figures from before a line was surveyed stay out.
+- Who stands to gain is this page's conclusion and is labelled so. The gates of a project: a road opens all along and is best where it meets a counted highway; an expressway or motorway only at its ramps (`opensLand`); a railway only at its stations, taken from Transit on the line named in `RAIL`. A highway a railway crosses is no gate.
+- A railway that runs is settled: it leaves the lender's list (`watchList` with `railOf`) and shows its stations only.
+- The past is a comparison of places, not of one place over time: always beside it, that the roads before and after are different ones, and that the subdistricts as a whole did not grow faster. Never “the road brought”.
+- Names of persons are not shown: factories registered to a person are counted without a name.
+- On the map a place is a pictogram of the family in a small disc: filled = inside, ring = at the edge, ink ring = outside and near a gate. No other marker is used for them.
 
 ## The check view is a contract
 

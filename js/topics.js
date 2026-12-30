@@ -12,9 +12,9 @@
 import {watchList} from './ahead.js';
 
 /** {role, all: [{d, thick, x}], list: those with a line, onMap: Map(id → item) of these, districts: [{code, province, name, nameEn, shape, decrees}] | null, names: how many districts the decrees name} */
-export function topicOf(role, {scope, lineOf, coming, rowOf, linkOf, today, decrees = [], districts = null}) {
+export function topicOf(role, {scope, lineOf, coming, rowOf, linkOf, today, railOf, decrees = [], districts = null}) {
   const within = scope.filter(d => d.term === 'within').map(d => ({d, thick: true, x: null}));
-  const all = role === 'branch' ? coming.map(x => ({d: x.d, thick: x.state === 'building', x})) : role === 'bank' ? [...within, ...watchList(scope, rowOf, linkOf, today).map(d => ({d, thick: false, x: null}))] : within;
+  const all = role === 'branch' ? coming.map(x => ({d: x.d, thick: x.state === 'building', x})) : role === 'bank' ? [...within, ...watchList(scope, rowOf, linkOf, today, railOf).map(d => ({d, thick: false, x: null}))] : within;
   const list = all.filter(t => lineOf(t.d));
   if (!list.length) return null;
   const topic = {role, all, list, onMap: new Map(list.map(t => [t.d.id, t])), districts: null, names: 0};

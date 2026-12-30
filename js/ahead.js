@@ -107,10 +107,10 @@ export const roadsAhead = (decrees, rowOf, today, newer, contracts) => roadsNotT
 export const WATCH_YEARS = 8;
 /**
  * Decrees whose term is over (or not known) and which may still come back: published within the last WATCH_YEARS years, no
- * later decree of the same project found, no road in place. The page cannot tell whether the land has been paid for; that is
+ * later decree of the same project found, no road in place and no railway running (`railOf`: data/impact.json `rail`). The page cannot tell whether the land has been paid for; that is
  * the question a lender takes to the agency. Newest first.
  */
-export const watchList = (decrees, rowOf, linkOf, today) => { const from = `${Number(today.slice(0, 4)) - WATCH_YEARS}${today.slice(4)}`; return decrees.filter(d => d.term !== 'within' && d.date >= from && !linkOf(d)?.next && roadState(rowOf(d)) !== 'open').sort((x, y) => y.date.localeCompare(x.date) || x.id.localeCompare(y.id)); };
+export const watchList = (decrees, rowOf, linkOf, today, railOf = () => null) => { const from = `${Number(today.slice(0, 4)) - WATCH_YEARS}${today.slice(4)}`; return decrees.filter(d => d.term !== 'within' && d.date >= from && !linkOf(d)?.next && roadState(rowOf(d)) !== 'open' && railOf(d)?.state !== 'open').sort((x, y) => y.date.localeCompare(x.date) || x.id.localeCompare(y.id)); };
 
 /* ---------- highways ---------- */
 

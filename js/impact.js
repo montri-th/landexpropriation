@@ -6,8 +6,11 @@
  *                may be off (`edge`). Inside a survey zone is not taken: officers may survey there, and the zone is wider than
  *                the road. The list is what CityMETER knows: single houses and most small shops are in no register.
  *   people       names in house registers, shared over the homes by the Resident demo's model: “about”, never a count.
- *   junction     where a zone meets a highway with a traffic count. Who stands within `near` metres of it and outside the zone
- *                keeps the site and has the new road at the door: a conclusion of the page, not a measured gain.
+ *   junction     the gates of a zone: where a road meets a highway with a traffic count, or a station of a railway. Its counts
+ *                hold everything within 500 m, in the zone or not; on the map only those outside the zone are marked, since they
+ *                keep the site and have the new road at the door: a conclusion of the page, not a measured gain.
+ *   official     what the agency, the cabinet or a paper that cites them reports will be taken, with its day and its page.
+ *   rail         whether the railway a decree was made for runs or is being built, by the stations of the Transit demo.
  *   past         how many times as many businesses stand within 250 m of a road as on the same area 1–3 km from it: before there
  *                is a road, and thirteen years or more after it opened. Different roads, so it shows where they gather, not
  *                what one road caused.

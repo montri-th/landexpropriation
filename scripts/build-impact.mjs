@@ -10,14 +10,19 @@
  *   people     Resident `data/cells` (squares of 3 arc-seconds; a quarter counts when its middle is inside)
  *   companies  Company `data/lists/a`: every establishment on the VAT list with its subdistrict and the day it was registered
  *   outlines   Administrative Area `data/subdistricts`
+ *   stations   Transit `data/transit.json`: open or being built, on the line each railway decree was made for (RAIL below)
+ * and, from this repository, scripts/official-figures.json (what the agencies report will be taken) and scripts/past-cases.json
+ * (past projects somebody studied after they opened).
  *
  * Zones: the decrees within their term, the new roads on their way, and the decrees past their term whose road is not there
- * and which were not decreed again (js/ahead.js `watchList`). A place is `in` a zone when it lies inside the drafted outline
+ * and which were not decreed again (js/ahead.js `watchList`). A railway already open is no longer watched; the page keeps its
+ * stations. A place is `in` a zone when it lies inside the drafted outline
  * and `edge` when it lies outside, no farther than the line may be off (js/ahead.js `lineMargin`).
  *
  * Past: roads of past decrees for a new road, tolled roads left out, since nobody can open a door onto them. For each kind of
  * business, those within NEAR metres of the middle line against as many as the same area holds BAND metres from it.
  * `x` = found ÷ expected over all roads of a group; `lo`–`hi` = the middle 95% of DRAWS draws of the roads with replacement.
+ * Stations: the same for the land within JUNCTION metres of a city railway's stations, open ones and those being built.
  * Company check: establishments registered in the YEARS years before and after the road first shows on the map, in the
  * subdistricts it runs through, against the change in the subdistricts 2–15 km away.
  */
@@ -35,7 +40,7 @@ const FAMILY = arg('--family'), CHECK = process.argv.includes('--check'), OUT = 
 if (!FAMILY || !existsSync(FAMILY)) { console.error('usage: node scripts/build-impact.mjs --family <folder> [--on YYYY-MM-DD] [--check]'); process.exit(1); }
 const json = f => JSON.parse(readFileSync(f, 'utf8')), own = f => json(join(ROOT, 'data', f)), before = CHECK ? json(OUT[0]) : null;
 const ON = arg('--on') || before?.meta.builtOn || todayInBangkok();
-const NEAR = 250, BAND = [1000, 3000], JUNCTION = 500, AROUND = 1000, YEARS = 4, DRAWS = 2000, OLD_SHARE = 60, LEAST_M = 1000, PRECISION = 5;
+const NEAR = 250, BAND = [1000, 3000], JUNCTION = 500, AROUND = 1000, YEARS = 4, DRAWS = 2000, OLD_SHARE = 60, LEAST_M = 1000, STATION_REACH = 200, PRECISION = 5;
 const DEG = 110574, kx = lat => 111320 * Math.cos((lat * Math.PI) / 180), round = (n, p = 2) => Number(n.toFixed(p));
 const commitOf = d => execFileSync('git', ['-C', join(FAMILY, d), 'rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
 
@@ -43,7 +48,22 @@ const commitOf = d => execFileSync('git', ['-C', join(FAMILY, d), 'rev-parse', '
 const decrees = decodeDecrees(own('landexpropriation.json'), ON), lines = new Map(decodeLines(own('boundaries.json')).map(l => [l.id, l])), ahead = own('ahead.json');
 const rowOf = d => ahead.rows[d.id] || null, link = new Map(ahead.links.map(([i, p, n]) => [decrees[i].id, {prev: decrees[p] || null, next: decrees[n] || null}]));
 const newerOf = d => { let found = null; for (let n = link.get(d.id)?.next, hops = 0; n && hops < 9; n = link.get(n.id)?.next, hops++) if (rowOf(n)) found = n; return found; };
-const live = new Map([...decrees.filter(d => d.term === 'within'), ...roadsAhead(decrees, rowOf, ON, newerOf, ahead.contracts).map(x => x.d), ...watchList(decrees, rowOf, x => link.get(x.id), ON)].filter(d => lines.has(d.id)).map(d => [d.id, d]));
+/**
+ * The line each railway decree was made for, read from its title, as Transit names it. Its stations are the gates of the zone;
+ * once all of them are open the railway is there, and a lender need not wait for a new decree.
+ */
+const RAIL = {'EXD-TH-0094': 'MRT_PURPLE_SOUTH', 'EXD-TH-0013': 'MRT_ORANGE_WEST', 'EXD-TH-0068': 'THAI_CHINA_HSR_PHASE1', 'EXD-TH-0102': 'SRT_BANPHAI_NAKHONPHANOM', 'EXD-TH-0111': 'SRT_DENCHAI_CHIANGRAI_CHIANGKHONG', 'EXD-TH-0104': 'BTS_SUKHUMVIT', 'EXD-TH-0099': 'BTS_SUKHUMVIT', 'EXD-TH-0107': 'MRT_BLUE', 'EXD-TH-0101': 'MRT_BLUE', 'EXD-TH-RK17076138': 'MRT_PINK', 'EXD-TH-0052': 'MRT_PINK'};
+const CITY = /^(BTS_|MRT_|ARL_|SRT_RED)/, transit = json(join(FAMILY, 'transit/data/transit.json')), lineOf = new Map(transit.lines.map(l => [l.id, l])), stationsOf = new Map(), rail = {};
+for (const [id, code] of Object.entries(RAIL)) {
+  const line = lines.get(id), shape = line && shapeOf(line, 'aligned'), l = lineOf.get(code);
+  if (!shape || !l) throw new Error(`${id}: no drawn line or no line ${code} in Transit`);
+  const found = transit.stations.filter(s => s.lineIds.includes(code) && ['operating', 'construction'].includes(s.status)).filter(s => { const {inside, edge} = placeInShape([s.lng, s.lat], shape); return inside || edge <= Math.max(lineMargin(line), STATION_REACH); });
+  if (!found.length) throw new Error(`${id}: no station of ${code} on the line`);
+  stationsOf.set(id, found);
+  rail[id] = {state: found.every(s => s.status === 'operating') ? 'open' : 'building', n: found.length, line: l.name, en: l.nameEn.replace(/ — under construction$/, ''), ...(CITY.test(code) ? {city: 1} : {})};
+}
+const railOf = d => rail[d.id] || null;
+const live = new Map([...decrees.filter(d => d.term === 'within'), ...roadsAhead(decrees, rowOf, ON, newerOf, ahead.contracts).map(x => x.d), ...watchList(decrees, rowOf, x => link.get(x.id), ON, railOf), ...decrees.filter(d => railOf(d)?.state === 'open')].filter(d => lines.has(d.id)).map(d => [d.id, d]));
 
 /* ---------- places and people, by a grid of hundredths of a degree ---------- */
 const CELL = 0.01, all = await places(FAMILY), grid = new Map(), cellKey = (x, y) => Math.floor(x / CELL) * 100000 + Math.floor(y / CELL);
@@ -68,23 +88,31 @@ function peopleIn([w, s, e, n], test) {
 }
 
 /* ---------- the zones that still matter ---------- */
+const official = new Map(json(join(ROOT, 'scripts/official-figures.json')).rows.map(r => [r.id, r]));
 const zones = {}, rows = {}, groupAt = new Map(GROUPS.map((g, i) => [g.id, i])), kindAt = new Map(KINDS.map((k, i) => [k.id, i])), WHERE = ['in', 'edge', 'junction'];
 /** At the edge of a zone shops and restaurants are counted and not listed: there are thousands, and the line may be off by as much. */
 const COUNTED = new Set(['shop', 'food']);
 const count = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
+/** The stations of a zone as gates, each once (a station of two lines stands twice in Transit). */
+function stationSpots(id) {
+  const seen = new Set();
+  return (stationsOf.get(id) || []).filter(s => !seen.has(s.name) && seen.add(s.name)).map(s => ({who: {station: s.name.trim(), en: s.nameEn, at: [round(s.lng, 5), round(s.lat, 5)], ...(s.status === 'operating' ? {open: 1} : {})}, at: [s.lng, s.lat], n: {}}));
+}
 for (const d of live.values()) {
   const line = lines.get(d.id), shape = shapeOf(line, 'aligned'), margin = lineMargin(line), box = boundsOfPaths(pathsOf(shape)), z = {in: {}, edge: {}, people: 0}, keep = [];
-  const meets = d.kind === 'water' || d.kind === 'airport' ? [] : (rowOf(d)?.roads || []).filter(r => r[1] === 0), reach = grow(box, Math.max(margin, JUNCTION));
-  const spots = meets.map(([i, , lng, lat]) => ({i, at: [lng, lat], n: {}}));
+  // A railway only opens at its stations: there the highways it crosses are no gate.
+  const done = railOf(d)?.state === 'open', meets = ['water', 'airport', 'rail'].includes(d.kind) ? [] : (rowOf(d)?.roads || []).filter(r => r[1] === 0), reach = grow(box, Math.max(margin, STATION_REACH) + JUNCTION);
+  const spots = [...meets.map(([i, , lng, lat]) => ({who: {road: i}, at: [lng, lat], n: {}})), ...stationSpots(d.id)];
   for (const p of placesIn(reach)) {
-    const at = [p.lng, p.lat], {inside, edge} = placeInShape(at, shape);
-    if (inside || edge <= margin) { count(inside ? z.in : z.edge, p.group); if (inside || !COUNTED.has(p.group)) keep.push([p, inside ? 0 : 1, Math.round(edge)]); continue; }
+    const at = [p.lng, p.lat], {inside, edge} = done ? {inside: false, edge: Infinity} : placeInShape(at, shape);
     let near = null;
-    for (const s of spots) { const m = Math.hypot((s.at[0] - p.lng) * kx(p.lat), (s.at[1] - p.lat) * DEG); if (m <= JUNCTION && p.kind) { count(s.n, p.kind); near = Math.min(near ?? Infinity, m); } }
-    if (near !== null) keep.push([p, 2, Math.round(near)]);
+    if (kindAt.has(p.kind)) for (const s of spots) { const m = Math.hypot((s.at[0] - p.lng) * kx(p.lat), (s.at[1] - p.lat) * DEG); if (m <= JUNCTION) { count(s.n, p.kind); near = Math.min(near ?? Infinity, m); } }
+    if (inside || edge <= margin) { count(inside ? z.in : z.edge, p.group); if (inside || !COUNTED.has(p.group)) keep.push([p, inside ? 0 : 1, Math.round(edge)]); continue; }
+    if (near !== null && !done) keep.push([p, 2, Math.round(near)]);
   }
-  z.people = peopleIn(box, at => shape.areas.some(a => insideArea(at, a)));
-  if (spots.length) z.junctions = spots.map(s => ({road: s.i, people: peopleIn(grow([...s.at, ...s.at], AROUND), ([x, y]) => Math.hypot((s.at[0] - x) * kx(y), (s.at[1] - y) * DEG) <= AROUND), n: s.n}));
+  z.people = done ? 0 : peopleIn(box, at => shape.areas.some(a => insideArea(at, a)));
+  if (spots.length) z.junctions = spots.map(s => ({...s.who, people: peopleIn(grow([...s.at, ...s.at], AROUND), ([x, y]) => Math.hypot((s.at[0] - x) * kx(y), (s.at[1] - y) * DEG) <= AROUND), n: s.n}));
+  if (official.has(d.id)) { const {id, access, read, ...o} = official.get(d.id); z.official = o; if (access) z.access = access; }
   zones[d.id] = z;
   keep.sort((a, b) => a[1] - b[1] || groupAt.get(a[0].group) - groupAt.get(b[0].group) || a[2] - b[2] || a[0].name.localeCompare(b[0].name, 'th'));
   if (keep.length) rows[d.id] = {names: keep.map(([p]) => p.name.slice(0, 60)), at: encode(keep.map(([p]) => [p.lng, p.lat])), group: keep.map(([p]) => groupAt.get(p.group)), kind: keep.map(([p]) => (p.kind ? kindAt.get(p.kind) ?? -1 : -1)), where: keep.map(k => k[1])};
@@ -149,6 +177,18 @@ const past = {
   open: Object.fromEntries([...group('old'), ...group('young')].map(r => [r.id, {km: r.km, first: r.first, n: Object.fromEntries(KINDS.filter(k => r.near[k.id]).map(k => [k.id, r.near[k.id]]))}])),
 };
 
+/* ---------- around the stations of city railways, open and being built ---------- */
+const ringShare = JUNCTION ** 2 / (BAND[1] ** 2 - BAND[0] ** 2);
+const aroundStations = status => transit.stations.filter(s => s.status === status && CITY.test(s.lineIds[0])).map(s => {
+  const near = {}, far = {};
+  for (const p of placesIn(grow([s.lng, s.lat, s.lng, s.lat], BAND[1]))) { if (!p.kind) continue; const m = Math.hypot((p.lng - s.lng) * kx(s.lat), (p.lat - s.lat) * DEG); if (m <= JUNCTION) count(near, p.kind); else if (m > BAND[0] && m <= BAND[1]) count(far, p.kind); }
+  return {near, far, share: ringShare};
+});
+{
+  const coming = aroundStations('construction'), open = aroundStations('operating');
+  past.stations = {n: {before: coming.length, old: open.length}, kinds: KINDS.map(k => ({id: k.id, before: ratio(coming, k.id, 'near', 'share'), old: ratio(open, k.id, 'near', 'share')}))};
+}
+
 /* ---------- the past: companies registered before and after ---------- */
 const units = [];
 for (const f of readdirSync(join(FAMILY, 'administrativearea/data/subdistricts')).filter(f => /^[A-Z]{3}\.json$/.test(f))) for (const [code, , , , , , polys] of json(join(FAMILY, 'administrativearea/data/subdistricts', f)).units) {
@@ -180,11 +220,21 @@ for (const d of opened) {
   past.companies = {roads: checked.length, faster: checked.filter(r => r.a > r.e).length, years: YEARS, before: Math.round(checked.reduce((s, r) => s + r.b, 0)), after: checked.reduce((s, r) => s + r.a, 0), expected: Math.round(checked.reduce((s, r) => s + r.e, 0)), x: round(x(checked)), lo: round(all[Math.floor(DRAWS * 0.025)]), hi: round(all[Math.floor(DRAWS * 0.975)])};
 }
 
+past.cases = json(join(ROOT, 'scripts/past-cases.json')).rows.map(({read, ...c}) => c);
+
 /* ---------- write ---------- */
-const commits = Object.fromEntries([...SETS, 'resident', 'company', 'administrativearea'].sort().map(s => [s, commitOf(s)]));
-const impact = {meta: {schema: 'citymeter-landexpropriation-impact/1', builtOn: ON, places: all.length, sets: SETS.length, commits, nearM: NEAR, bandM: BAND, junctionM: JUNCTION, aroundM: AROUND, companyDay: json(join(FAMILY, 'company/data/lists/meta.json')).snapshot}, past, zones};
+const commits = Object.fromEntries([...SETS, 'resident', 'company', 'administrativearea', 'transit'].sort().map(s => [s, commitOf(s)]));
+const companyDay = json(join(FAMILY, 'company/data/lists/meta.json')).snapshot, demo = d => `https://citymeter.pages.dev/${d}/`, sources = [
+  {th: `สถานที่จากเดโม CityMETER ${SETS.length} ชุด`, en: `Places of ${SETS.length} CityMETER demos`, url: 'https://citymeter.pages.dev/CityMETER/demos/', use: 'ใครอยู่ในเขต ริมถนน และรอบสถานี', useEn: 'who stands in a zone, along a road and around a station', checked: ON},
+  {th: 'จำนวนคนตามทะเบียนบ้าน กระจายลงบ้านด้วยแบบจำลอง · เดโม Resident', en: 'People on house registers, shared over the homes by a model · Resident demo', url: demo('resident'), use: 'คนในเขตและรอบจุดพบ', useEn: 'people in a zone and around its gates', checked: ON},
+  {th: 'สถานีรถไฟที่เปิดแล้วและกำลังสร้าง · เดโม Transit', en: 'Stations open and being built · Transit demo', url: demo('transit'), use: 'สถานีและสถานะของเส้นทาง', useEn: 'stations and whether the line runs', checked: ON},
+  {th: 'สถานประกอบการในทะเบียนภาษีมูลค่าเพิ่ม · เดโม Company', en: 'Establishments on the VAT list · Company demo', url: demo('company'), use: 'กิจการจดทะเบียนใหม่ก่อนและหลังมีถนน', useEn: 'new registrations before and after a road', checked: companyDay},
+  {th: `จำนวนที่ดินและสิ่งปลูกสร้างที่หน่วยงานรายงาน ${official.size} โครงการ`, en: `Land and structures reported by the agencies, ${official.size} projects`, url: null, use: 'ลิงก์และวันที่อยู่ในแผงของแต่ละฉบับ', useEn: 'link and date in the panel of each decree', checked: ON},
+  {th: 'กรณีศึกษาหลังถนนเปิด: JICA และวิทยานิพนธ์ จุฬาฯ', en: 'Studies after a road opened: JICA and theses of Chulalongkorn University', url: null, use: 'ลิงก์อยู่ที่แต่ละกรณี', useEn: 'link beside each case', checked: ON},
+];
+const impact = {meta: {schema: 'citymeter-landexpropriation-impact/1', builtOn: ON, places: all.length, sets: SETS.length, commits, nearM: NEAR, bandM: BAND, junctionM: JUNCTION, aroundM: AROUND, companyDay, stationReachM: STATION_REACH, sources}, past, rail, zones};
 const listed = {meta: {schema: 'citymeter-landexpropriation-impact-places/1', builtOn: ON, precision: PRECISION, groups: GROUPS.map(g => g.id), kinds: KINDS.map(k => k.id), where: WHERE}, rows};
 const texts = [impact, listed].map(x => `${JSON.stringify(x)}\n`);
 if (CHECK) { const same = OUT.map((f, i) => readFileSync(f, 'utf8') === texts[i]); console.log(same.every(Boolean) ? 'same bytes: 2 files' : `DIFFERENT: ${OUT.filter((_, i) => !same[i]).join(', ')}`); process.exit(same.every(Boolean) ? 0 : 1); }
 OUT.forEach((f, i) => { writeFileSync(f, texts[i]); console.log(f.slice(ROOT.length + 1), texts[i].length, 'characters'); });
-console.log(`${live.size} zones, ${Object.values(rows).reduce((s, r) => s + r.names.length, 0)} places listed; past: ${JSON.stringify(past.roads)}; companies ${JSON.stringify(past.companies)}`);
+console.log(`${live.size} zones (${official.size} with official figures), rail ${JSON.stringify(Object.fromEntries(Object.entries(rail).map(([k, r]) => [k, `${r.state} ${r.n}`])))}, ${Object.values(rows).reduce((s, r) => s + r.names.length, 0)} places listed; past: ${JSON.stringify(past.roads)}; companies ${JSON.stringify(past.companies)}`);
