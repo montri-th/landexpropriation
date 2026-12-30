@@ -151,7 +151,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 /* 5. Map chrome ----------------------------------------------------------- */
 .map-toolbar { position: absolute; left: 8px; top: 8px; right: 52px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; z-index: 5; }
 .map-toolbar button { pointer-events: auto; font-size: 13px; padding: 7px 13px; min-height: 40px; background: color-mix(in srgb, var(--surface-card) 92%, transparent); }
-.map-toolbar button#toggle-3d[aria-pressed="false"] { color: var(--text-metadata); text-decoration: line-through; text-decoration-color: var(--text-muted); }
+.map-toolbar button#toggle-3d[aria-pressed="true"] { font-weight: 600; border-color: var(--map-selected-stroke); box-shadow: inset 0 0 0 1px var(--map-selected-stroke); }
 /* Optional layers (รถเมล์ · เรือ) are off by default: off reads neutral, on reads selected — never struck through. */
 /* Other modes: menu, symbols (shape tells the mode; colours are map-role tokens) */
 .mode-bar { position: absolute; left: 8px; top: 56px; right: 52px; z-index: 5; display: flex; align-items: center; gap: 6px; pointer-events: none; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; }
@@ -163,7 +163,7 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .mode-chip[aria-pressed="true"] { font-weight: 600; color: var(--text-primary); border-color: var(--map-selected-stroke); box-shadow: inset 0 0 0 1px var(--map-selected-stroke); }
 .mode-chip[aria-pressed="true"]::after { content: "✓"; font-size: 12px; color: var(--map-selected-stroke); }
 .btn.small { min-height: 44px; padding: 5px 12px; font-size: 12px; }
-.map-toolbar button#toggle-3d { font-family: var(--font-mono); font-weight: 400; letter-spacing: .02em; }
+.map-toolbar button#toggle-3d { font-family: var(--font-mono); letter-spacing: .02em; }
 .map-toolbar button:disabled { opacity: .5; }
 #mobile-panel { display: none; }
 .map-legend { position: absolute; left: 8px; bottom: calc(var(--bottom-panel-height) + max(34px, var(--attrib-h, 24px) + 10px)); z-index: 4; display: grid; gap: 8px; max-width: min(380px, calc(100% - 24px)); padding: 10px 12px; background: color-mix(in srgb, var(--surface-card) 94%, transparent); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font-size: 12px; pointer-events: none; }
@@ -433,7 +433,9 @@ td small { display: block; color: var(--text-metadata); font-size: 12px; margin-
 /* Map legend: what each mark on the map is, the same marks as on the map */
 .map-legend { font-size: 12px; }
 .legend-types span, .legend-marks span { font-size: 12px; }
-.legend-line { width: 22px; height: 4px; border-radius: 2px; background: var(--kind-color); box-shadow: 0 0 0 1px var(--map-marker-halo); }
+.legend-line { width: 22px; height: 5px; border-radius: 2.5px; background: var(--kind-color, var(--text-secondary)); box-shadow: 0 0 0 1px var(--map-marker-halo); }
+.legend-line.is-dashed { height: 0; border-top: 5px dashed var(--text-secondary); border-radius: 0; background: none; box-shadow: none; }
+.legend-line.is-thin { height: 2px; background: var(--text-metadata); box-shadow: none; }
 .legend-dash { width: 22px; height: 0; border-top: 2px dashed var(--map-marker-stroke); }
 .legend-frame { width: 16px; height: 12px; border: 2px solid var(--series-5-ink); border-radius: 2px; }
 .legend-frame.is-missed { border-style: dashed; background: color-mix(in srgb, var(--series-5-ink) 12%, transparent); }
@@ -441,8 +443,6 @@ td small { display: block; color: var(--text-metadata); font-size: 12px; margin-
 .legend-road { width: 22px; height: 3px; border-radius: 2px; background: var(--map-active-layer); }
 .legend-point { width: 10px; height: 10px; border-radius: 50%; background: var(--map-marker-halo); border: 2px solid var(--map-marker-stroke); }
 .legend-point.is-held { background: var(--map-marker-stroke); box-shadow: 0 0 0 1px var(--map-marker-halo); }
-.legend-wall { width: 16px; height: 6px; align-self: flex-end; border-top: 2px solid var(--text-secondary); background: linear-gradient(to top, var(--text-metadata), transparent); }
-.legend-wall.is-tall { height: 16px; }
 
 /* How far each sheet sits from the roads: dots on one log axis, a row per way of placing */
 .strip-chart { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -695,7 +695,6 @@ td.nowrap { white-space: nowrap; }
 .late-row small { font-size: 12px; color: var(--text-metadata); }
 .late-due, .late-cars { text-align: right; }
 .late-due small, .late-cars small { display: block; }
-.legend-line.is-faint { opacity: .4; background: var(--text-metadata); }
 .chart-notes { margin: 14px 0 0; display: grid; gap: 4px; font-size: 12px; line-height: 1.55; color: var(--text-secondary); }
 .chart-notes > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; }
 .chart-notes dt { color: var(--text-metadata); }

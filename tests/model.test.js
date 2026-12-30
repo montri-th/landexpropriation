@@ -1,12 +1,12 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {termOf, todayInBangkok, daysBetween, filterDecrees, searchText, sortDecrees, farthest, heading, metres, versionOf, pointOf, reachOf, fallsShort} from '../js/model.js';
+import {termOf, todayInBangkok, daysBetween, filterDecrees, searchText, sortDecrees, farthest, heading, metres, versionOf, pointOf, reachOf, fallsShort, partsOf, openZoom, decodeShape, STRIP_PX} from '../js/model.js';
 import {readColor, readPosition, FAMILIES} from '../js/scales.js';
 import {lanes} from '../js/charts.js';
 import {zoneSentence} from '../js/panel.js';
 import {sheetsInView, cornersFor, sheetAddress, sheetBytes} from '../js/gazette-overlay.js';
-import {wallGeometry, wallHeight, cycleHits, WALL} from '../js/scene.js';
+import {cycleHits} from '../js/map-layers.js';
 import {termSentence, dateText} from '../js/words.js';
 
 test('a term runs until the day before its anniversary, on Thailand’s calendar', () => {
@@ -81,12 +81,14 @@ test('only the sheets in view, nearest first, never more than the limit', () => 
   assert.deepEqual(sheetsInView(all, 'draft', [8, 0, 11, 1], 5).map(s => s.index), [3]);
 });
 
-test('a wall is one quad per segment, solid at the foot and faded at the top', () => {
-  const g = wallGeometry([[[0, 0], [10, 0], [10, 5]], [[1, 1]]]);
-  assert.equal(g.segments, 2);
-  assert.equal(g.indices.length, 12);
-  assert.ok(Math.abs(g.alphas[0] - WALL.foot) < 1e-6 && Math.abs(g.alphas[2] - WALL.top) < 1e-6);
-  assert.ok(wallHeight(8) > wallHeight(12) && wallHeight(20) >= WALL.minM);
+test('a strip is the line along its middle until it is wide enough on the screen to be read as an area', () => {
+  const z = openZoom(194, 13.75), metresPerPixel = (40075016.686 * Math.cos((13.75 * Math.PI) / 180)) / (512 * 2 ** z);
+  assert.ok(Math.abs(194 / metresPerPixel - STRIP_PX) < 1e-6 && z > 11 && z < 13, `a usual road zone opens at zoom ${z.toFixed(1)}`);
+  assert.ok(openZoom(388, 13.75) === z - 1 || Math.abs(openZoom(388, 13.75) - z + 1) < 1e-9, 'twice as wide, one zoom earlier');
+  const ring = [[100, 14], [100.02, 14], [100.02, 14.001], [100, 14]], shape = {areas: [[ring], [ring]], lines: [[[100, 14], [100.1, 14]]], strips: [{width: 110, paths: [[[100, 14.0005], [100.02, 14.0005]]]}, null]};
+  assert.deepEqual(partsOf(shape).map(p => [p.part, p.geometry.type, p.z > 0]), [['area', 'Polygon', true], ['middle', 'MultiLineString', true], ['area', 'Polygon', false], ['edge', 'MultiLineString', false]]);
+  assert.deepEqual(decodeShape({a: [['_p~iF~ps|U_ulLnnqC_mqNvxq`@']], l: []}).strips, [null], 'an outline without a middle line is an area');
+  assert.equal(decodeShape(null), null);
 });
 
 test('pressing the same place again brings the next zone', () => {

@@ -71,6 +71,24 @@ test('both versions of a line lie in Thailand and have the same parts', () => {
   }
 });
 
+test('the middle line of a strip runs inside its zone, along the length of it, and only strips have one', () => {
+  const inside = ([x, y], ring) => { let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if ((b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a) on = !on; } return on; };
+  const length = path => path.slice(1).reduce((s, p, i) => s + metres(path[i], p), 0); let strips = 0, points = 0, within = 0;
+  for (const l of lines) {
+    const best = l.aligned || l.draft; strips += best.strips.some(Boolean);
+    assert.equal(best.strips.length, best.areas.length);
+    best.strips.forEach((s, i) => {
+      if (!s) return;
+      const [outer, ...holes] = best.areas[i], along = s.paths.reduce((m, p) => m + length(p), 0), half = best.areas[i].reduce((m, r) => m + length(r), 0) / 2;
+      assert.ok(s.width > 0 && s.width <= raw.meta.middle.widestM, `${l.id}: ${s.width} m`);
+      assert.ok(along > s.width && along > half * 0.44 && along < half * 1.05, `${l.id}: ${Math.round(along)} m along a strip ${s.width} m wide`);
+      for (const p of s.paths.flat()) { points++; within += inside(p, outer) && !holes.some(h => inside(p, h)); }
+    });
+  }
+  assert.equal(strips, 431);
+  assert.ok(within / points > 0.995, `${within} of ${points} points lie inside`);
+});
+
 test('every sheet’s picture is a WebP inside its pack, and packs hold nothing else', () => {
   const packs = readdirSync(at('data/maps')).sort();
   assert.equal(packs.length, raw.meta.packs);

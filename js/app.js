@@ -3,7 +3,7 @@
  *
  * One committed selection drives everything (the Transit and Road pattern). Scopes:
  *   scope — every decree after the search, kind, agency, province, term and line filters: counts, charts, table;
- *   drawn — the decrees of the scope that have a drafted line: map, walls, pins;
+ *   drawn — the decrees of the scope that have a drafted line: map, zones, pins;
  *   order — drawn decrees in the chosen order (previous / next while checking lines one after another).
  *
  * What the page is for: someone about to sign for land — a branch along a road, a plot, a collateral — asks whether the
@@ -26,7 +26,7 @@
  */
 import {registerDataNames} from './lang.js';
 import {decodeDecrees, decodeLines, decodePlaces, distanceOf, reachOf, fallsShort, REACH_M, todayInBangkok, searchText, filterDecrees, termFinding, farthest, byProvince, sortDecrees, SORTS, METHODS, TERMS, provinceByCode, PROVINCE_LIST,
-  versionOf, shapeOf, pointOf, pathsOf, geometriesOf, boundsOfPaths, mergeBounds, daysBetween} from './model.js';
+  versionOf, shapeOf, pointOf, pathsOf, partsOf, boundsOfPaths, mergeBounds, daysBetween} from './model.js';
 import {renderOverview, renderDecree, renderFilterChips, termPill, pdfHref, limitsHtml} from './panel.js';
 import {methodHtml, provinceHtml, yearHtml} from './charts.js';
 import {aheadHtml, comingHtml, trafficHtml} from './ahead-charts.js';
@@ -35,14 +35,14 @@ import {ROLES, roadsAhead, roadsNotThere, roadState, zoneHighways, decodeHighway
 import {installAheadLayers} from './ahead-map.js';
 import {L, EN, esc, num, dateText, yearText, provinceName, metresText, methodName, termName, kindSwatch, kindToken, CHECK_TOKEN, nameHtml, link, plural} from './words.js';
 import {readColor, FAMILIES, READ_MIN, READ_MAX} from './scales.js';
-import {loadMapLibrary, loadThree} from './vendors.js';
+import {loadMapLibrary} from './shell/vendors.js';
 import {installStationPins} from './pins.js';
-import {installLines, installRoadsNow, installPlaceFrames, installCheckPoints, installAreaLabels, ROADS_NOW} from './map-layers.js';
+import {installLines, installRoadsNow, installPlaceFrames, installCheckPoints, installAreaLabels, cycleHits, ROADS_NOW, LINE_LAYERS} from './map-layers.js';
 import {installGazetteOverlay, cornersFor, MAX_SHEETS} from './gazette-overlay.js';
 import {installProvinceLayers, provinceBounds} from './provinces.js';
 import {buildMapStyle, basemapPalette, TILEJSON_URL, MASSING_BEFORE} from './map-style.js';
 import {installMassing} from './massing.js';
-import {installScene, cycleHits} from './scene.js';
+import {LOOK} from './look.js';
 import {presetFor, applyPreset, fitPitched} from './camera.js';
 import {buildBreadcrumb, renderBreadcrumb} from './breadcrumb.js';
 import {createCodec, createNavigator} from './shell/url.js';
@@ -57,7 +57,8 @@ const VIEWS = Object.freeze(['ahead', 'due', 'traffic', 'year', 'province', 'met
 const PAGE = 25;
 const BANGKOK = {center: [100.56, 13.76], zoom: 10.2};
 const PROVINCE_CHIPS_MAX_ZOOM = 8;
-const FOCUS_RADIUS_M = 650;
+/** A zone no longer than this (km) is opened among solid neighbours all round it, a longer one round its pin only. */
+const NEAR_ALL_KM = 3;
 const THEME_KEY = 'citymeter-landexpropriation-theme';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mobilePortrait = () => matchMedia('(max-width: 760px) and (orientation: portrait)').matches;
@@ -69,8 +70,8 @@ const state = {
   panel: {mode: 'overview', id: ''}, version: 'aligned', mapOn: false, roadsOn: true, opacity: 0.8, sheetIndex: -1,
   role: 'branch', coming: [], notThere: [], ahead: null, ways: [], point: null, result: null, picking: false, highways: null, highwaysTask: null, districts: null, districtMeta: null, districtsTask: null, people: {}, aheadLayers: null,
   view: 'ahead', sort: 'date', page: 0, yearChip: '', trend: null, trendTask: null, checks: null, checksTask: null, places: null, placesTask: null, placesOn: false,
-  map: null, loaded: false, mapTheme: '', initialCameraDone: false, tileTemplate: '', lastPreset: '', view3d: true, cycle: {ids: [], cycle: 0}, hoverIds: [],
-  pins: null, linesLayer: null, roadsNow: null, frames: null, checkPoints: null, overlay: null, overlayState: {loading: 0, shown: 0, failed: 0}, provinceLayers: null, provinceLabels: null, massing: null, scene: null, THREE: null,
+  map: null, loaded: false, mapTheme: '', initialCameraDone: false, tileTemplate: '', lastPreset: '', view3d: null, cycle: {ids: [], cycle: 0}, hoverIds: [],
+  pins: null, linesLayer: null, roadsNow: null, frames: null, checkPoints: null, overlay: null, overlayState: {loading: 0, shown: 0, failed: 0}, provinceLayers: null, provinceLabels: null, massing: null,
   provinces: null, placeCache: {}, ready: false,
 };
 
@@ -100,7 +101,12 @@ const sheetOpen = () => mobilePortrait() && $('panel').classList.contains('is-op
 const mapShown = () => state.mapOn && Boolean(currentLine()?.sheets.length);
 const checking = () => mapShown();
 const checkColor = () => (checking() ? cssVar(`--${CHECK_TOKEN}`, '#963538') : '');
-const cameraPreset = () => presetFor({view3d: state.view3d, mode: state.panel.mode === 'overview' ? 'overview' : 'detail', twoPoint: false});
+/**
+ * Whether the map is tilted. A reader who has not used the 3D button sees the whole country and a province from above, like
+ * any map, and a decree or a plot tilted, with the buildings around it; once he has, his choice holds everywhere.
+ */
+const tilted = () => state.view3d ?? state.panel.mode !== 'overview';
+const cameraPreset = () => presetFor({view3d: tilted(), mode: state.panel.mode === 'overview' ? 'overview' : 'detail', twoPoint: false});
 
 /* ---------- address (citymeter-shell, js/shell/url.js) ---------- */
 const nav = createNavigator(createCodec({
@@ -119,7 +125,7 @@ function saveURL() {
   if (state.role !== 'branch') p.set('role', state.role);
   if (state.point) p.set('pt', `${state.point[1].toFixed(5)},${state.point[0].toFixed(5)}`);
   if (state.view !== 'ahead') p.set('view', state.view);
-  if (!state.view3d) p.set('view3d', '0');
+  if (state.view3d !== null) p.set('view3d', state.view3d ? '1' : '0');
   nav.commit(p);
 }
 
@@ -436,6 +442,7 @@ function nameBoxes() {
 }
 function renderLegend() {
   const line = currentLine(), el = $('map-legend');
+  $('toggle-3d').setAttribute('aria-pressed', String(tilted()));
   if (line) {
     const twin = Boolean(line.aligned), v = versionOf(line, state.version), pts = (state.checks?.[line.id] || []), frames = state.placesOn ? currentPlaces() : [];
     el.innerHTML = `<div class="legend-block legend-marks">
@@ -452,8 +459,8 @@ function renderLegend() {
     const loud = loudRoads(), kinds = [...state.kinds.values()].filter(k => (loud ? [...loud.values()].map(x => x.d) : state.drawn).some(d => d.kind === k.id));
     el.innerHTML = `<div class="legend-block legend-types">${kinds.map(k => `<span>${kindSwatch(k.id)}${esc(L(k.th, k.en))}</span>`).join('')}</div>
       ${state.point ? `<div class="legend-block legend-marks"><span><i class="point-mark" aria-hidden="true"></i>${esc(L('จุดที่เช็ก', 'Point checked'))}</span></div>` : ''}
-      ${loud ? `<div class="legend-block legend-marks">${state.view3d ? `<span><i class="legend-wall is-tall" aria-hidden="true"></i>${esc(L('กำลังก่อสร้าง', 'Being built'))}</span><span><i class="legend-wall" aria-hidden="true"></i>${esc(L('ยังไม่เห็นงานก่อสร้าง', 'No building in sight'))}</span>` : `<span><i class="legend-line" aria-hidden="true"></i>${esc(L('ถนนใหม่ที่กำลังมา', 'New road on the way'))}</span>`}<span><i class="legend-line is-faint" aria-hidden="true"></i>${esc(L('เขตอื่น', 'Other zones'))}</span><span class="legend-note">${esc(L('ปีบนป้าย: เป้าหน่วยงานหรือปีที่ควรเผื่อ', 'Year on a label: the agency’s aim, or the year to allow for'))}</span></div>`
-      : state.view3d ? `<div class="legend-block legend-marks"><span><i class="legend-wall is-tall" aria-hidden="true"></i>${esc(L('กำแพงสูง = ยังไม่ครบอายุ', 'Tall wall = within its term'))}</span><span><i class="legend-wall" aria-hidden="true"></i>${esc(L('เตี้ย = ครบอายุแล้วหรือยังไม่พบอายุ', 'Low = past its term, or term not found'))}</span></div>` : `<div class="legend-block legend-marks"><span>${esc(L('เส้นหนา = ยังไม่ครบอายุ', 'Thick line = within its term'))}</span></div>`}`;
+      ${loud ? `<div class="legend-block legend-marks"><span><i class="legend-line" aria-hidden="true"></i>${esc(L('กำลังก่อสร้าง', 'Being built'))}</span><span><i class="legend-line is-dashed" aria-hidden="true"></i>${esc(L('ยังไม่เห็นงานก่อสร้าง', 'No building in sight'))}</span><span><i class="legend-line is-thin" aria-hidden="true"></i>${esc(L('เขตอื่น', 'Other zones'))}</span><span class="legend-note">${esc(L('ปีบนป้าย: เป้าหน่วยงานหรือปีที่ควรเผื่อ', 'Year on a label: the agency’s aim, or the year to allow for'))}</span></div>`
+      : `<div class="legend-block legend-marks"><span><i class="legend-line" aria-hidden="true"></i>${esc(L('ยังไม่ครบอายุ', 'Within its term'))}</span><span><i class="legend-line is-thin" aria-hidden="true"></i>${esc(L('ครบอายุแล้วหรือยังไม่พบอายุ', 'Past its term, or term not found'))}</span></div>`}`;
   }
   syncMapChrome();
 }
@@ -556,8 +563,9 @@ function pitchedPadding() {
 const lineBounds = (line, version = state.version) => boundsOfPaths(pathsOf(shapeOf(line, version)));
 /** The decrees the first finding stands on: those within term in the province named most, else the drawn ones. */
 /**
- * The zones the map speaks of. For whoever opens branches, with nothing open: the new roads still to come, tall where they
- * are being built; every other zone is a faint line. Otherwise null, and a tall wall is a decree within its term.
+ * The zones the map speaks of. For whoever opens branches, with nothing open: the new roads still to come, a thick line where
+ * they are being built, a dashed one where no building is in sight; every other zone is a faint line. Otherwise null, and a
+ * thick line is a decree within its term.
  */
 function loudRoads() {
   if (state.role !== 'branch' || state.panel.mode !== 'overview') return null;
@@ -565,7 +573,18 @@ function loudRoads() {
   return list.length ? new Map(list.map(x => [x.d.id, x])) : null;
 }
 const LEAD_KM = 45;
-const isTall = (d, loud) => (loud ? loud.get(d.id)?.state === 'building' : d.term === 'within');
+/** From this zoom every zone on screen may carry its name. */
+const NAMES_ALL_ZOOM = 12;
+const isThick = (d, loud) => (loud ? loud.get(d.id)?.state === 'building' : d.term === 'within');
+/** The zones drawn thick whose pin is on screen now (kept for one frame: the map asks for each label). */
+let inView = {key: '', list: []};
+function thickInView() {
+  const {clientWidth: w, clientHeight: h} = state.map.getContainer(), c = state.map.getCenter(), key = [c.lng, c.lat, state.map.getZoom(), state.map.getPitch(), w, h, state.role, state.version, state.panel.id, state.drawn.length, $('province').value].join();
+  if (key === inView.key) return inView.list;
+  const loud = loudRoads(), bottom = h - $('insights').getBoundingClientRect().height - 12;
+  inView = {key, list: state.drawn.filter(d => { if (!isThick(d, loud)) return false; const p = state.map.project(pointOf(lineOf(d), state.version)); return p.x > 0 && p.x < w && p.y > 0 && p.y < bottom; })};
+  return inView.list;
+}
 function leadDecrees() {
   const loud = loudRoads();
   if (loud) {
@@ -617,14 +636,13 @@ function fitMap({instant = false} = {}) {
     points: pitched ? corners : null, shift: mobilePortrait() && !wide && !recenter ? -0.12 : null, recenter});
   state.lastPreset = preset;
 }
-/** A ring of `radius` metres around a point: the focus region of the building massing. */
-function circleRing([lng, lat], radius = FOCUS_RADIUS_M, steps = 24) {
-  const kx = 111320 * Math.cos((lat * Math.PI) / 180), ring = Array.from({length: steps}, (_, i) => { const a = (i / steps) * 2 * Math.PI; return [lng + (Math.cos(a) * radius) / kx, lat + (Math.sin(a) * radius) / 110574]; });
-  ring.push([...ring[0]]);
-  return ring;
+/** The ring of buildings that stand near what is on view (js/shell/scene.js `around`): the whole of a short zone, else its pin. */
+function nearRing(line) {
+  const b = line && lineBounds(line), short = b && Math.max((b[2] - b[0]) * 107, (b[3] - b[1]) * 110.6) <= NEAR_ALL_KM;
+  return LOOK.around(short ? [[b[0], b[1]], [b[2], b[3]]] : [line ? pointOf(line, state.version) : state.point]);
 }
 
-/** One feature per line and version. */
+/** The parts of every zone, in each version it has. */
 function lineFeatures() {
   const out = [];
   for (const d of state.decrees) {
@@ -632,22 +650,10 @@ function lineFeatures() {
     if (!line) continue;
     for (const v of line.aligned ? ['draft', 'aligned'] : ['draft']) {
       const shape = line[v], b = lineBounds(line, v), size = (b[2] - b[0]) * (b[3] - b[1]);
-      for (const geometry of geometriesOf(shape)) out.push({type: 'Feature', properties: {sid: d.index, v, only: line.aligned ? 0 : 1, color: kindColor(d.kind), w: d.term === 'within' ? 1 : 0, size}, geometry});
+      for (const {part, z, geometry} of partsOf(shape)) out.push({type: 'Feature', properties: {sid: d.index, v, only: line.aligned ? 0 : 1, color: kindColor(d.kind), size, part, z}, geometry});
     }
   }
   return out;
-}
-const wallPaths = new Map();
-function wallsOf(d, line) {
-  const v = versionOf(line, state.version), key = `${line.index}:${v}`;
-  if (!wallPaths.has(key)) wallPaths.set(key, pathsOf(line[v]));
-  return wallPaths.get(key);
-}
-function sceneWalls() {
-  const open = current();
-  // While a decree is checked, its neighbours would stand in front of the printed map: they stay as lines on the ground.
-  const loud = loudRoads(), list = open ? (lineOf(open) ? [open] : []) : loud ? [...loud.values()].map(x => x.d) : state.drawn;
-  return list.map(d => ({id: d.id, paths: wallsOf(d, lineOf(d)), color: checkColor() || kindColor(d.kind), tall: isTall(d, loud), quiet: false}));
 }
 function updateSpatialLayers() {
   if (!state.loaded) return;
@@ -658,7 +664,8 @@ function updateSpatialLayers() {
   state.provinceLabels?.update(model && !open ? model.provinces.filter(p => p.stations > 0 || p.code === code).map(p => ({id: p.code, name: provinceName(p.code), unit: loud ? L('ถนนใหม่ที่กำลังมา', 'new roads on the way') : '', count: num(p.stations), state: p.state, quiet: Boolean(code) && p.code !== code, labelPoint: p.feature.properties?.labelPoint || null, feature: p.feature})) : [], {selectedId: code, LngLatBounds: maplibregl.LngLatBounds});
   const ids = new Set(state.drawnIds);
   if (line) ids.add(open.index);
-  state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor(), loud: loud && [...loud.values()].map(x => x.d.index)});
+  const speaksOf = loud ? [...loud.values()].map(x => x.d) : state.drawn.filter(d => isThick(d, null)), indexes = list => list.map(d => d.index);
+  state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor(), strong: indexes(speaksOf), dashed: loud ? indexes(speaksOf.filter(d => !isThick(d, loud))) : [], quiet: Boolean(loud)});
   state.roadsNow?.setVisible(Boolean(line) && state.roadsOn);
   state.frames?.set(line && state.placesOn ? currentPlaces() : []);
   state.checkPoints?.set(line && state.version === 'draft' || (line && !line.aligned) ? state.checks?.[line.id] : []);
@@ -669,19 +676,13 @@ function updateSpatialLayers() {
   state.aheadLayers?.setRoads(roads);
   const near = state.panel.mode === 'point' && state.result?.zones[0];
   state.aheadLayers?.setPoint(state.point, near && near.at && near.edge > 40 ? {at: near.at, text: metresText(near.edge)} : null);
-  if (state.scene) {
-    state.scene.setEnabled(state.view3d);
-    state.scene.setWalls(sceneWalls());
-    state.scene.setSelected(line ? open.id : '');
-    state.scene.setScale({zoom: map.getZoom(), latitude: map.getCenter().lat});
-  }
-  // Buildings stand around the first finding; around an open decree only when its printed map is off (they would hide it).
-  const anchors = open ? (line && !mapShown() ? [pointOf(line, state.version)] : []) : leadDecrees().slice(0, 3).map(d => pointOf(lineOf(d), state.version));
-  state.massing?.update({regions: state.view3d ? anchors.map(p => circleRing(p)) : [], hosts: [], anchors, enabled: true, city: state.view3d && !checking(), zoom: map.getZoom(), latitude: map.getCenter().lat})?.catch(e => console.warn('Massing', e));
+  // Neighbours stand round what is open, a zone or a plot. While a printed map is laid there are none: they would hide it.
+  const plot = state.panel.mode === 'point' && state.point, anchors = open ? (line && !mapShown() ? [pointOf(line, state.version)] : []) : plot ? [plot] : leadDecrees().slice(0, 3).map(d => pointOf(lineOf(d), state.version));
+  state.massing?.update({regions: tilted() && (open ? anchors.length : plot) ? [nearRing(line)] : [], hosts: [], anchors, enabled: true, city: tilted() && !checking(), zoom: map.getZoom(), latitude: map.getCenter().lat})?.catch(e => console.warn('Massing', e));
   state.pins?.layout();
 }
 function disposeSpatial() {
-  for (const k of ['scene', 'massing', 'overlay', 'aheadLayers', 'checkPoints', 'frames', 'roadsNow', 'linesLayer', 'provinceLayers']) { try { state[k]?.dispose(); } catch (e) { console.warn('dispose', k, e); } state[k] = null; }
+  for (const k of ['massing', 'overlay', 'aheadLayers', 'checkPoints', 'frames', 'roadsNow', 'linesLayer', 'provinceLayers']) { try { state[k]?.dispose(); } catch (e) { console.warn('dispose', k, e); } state[k] = null; }
 }
 function installSpatialLayers() {
   const map = state.map, palette = basemapPalette(theme()), before = MASSING_BEFORE;
@@ -691,17 +692,11 @@ function installSpatialLayers() {
   state.aheadLayers = installAheadLayers(map, window.maplibregl, {beforeId: before, color: cssVar('--map-marker-stroke', '#182327'), halo: cssVar('--map-marker-halo', '#FFFFFF')});
   state.frames = installPlaceFrames(map, {beforeId: before});
   state.linesLayer = installLines(map, lineFeatures(), {beforeId: before});
+  // The buildings stand on the zones' colour and under their lines, so none of them hides where a zone ends.
   state.massing = installMassing(map, {
-    beforeId: before, colors: {quiet: palette.massingQuiet, focus: palette.massingFocus, ground: palette.ground},
+    beforeId: LINE_LAYERS.other, colors: {quiet: palette.massingQuiet, focus: palette.massingFocus, ground: palette.ground},
     tileUrl: t => (state.tileTemplate ? state.tileTemplate.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y) : ''),
-    focusRenderer: state.THREE ? 'external' : 'maplibre', onFeatures: features => { state.scene?.setContext(features); },
   });
-  if (state.THREE) {
-    try {
-      state.scene = installScene(map, state.THREE, maplibregl, {beforeId: before, reducedMotion: reduced,
-        palette: {context: cssVar('--scene-context', '#FFFFFF'), lineQuiet: cssVar('--scene-line-quiet', '#B4BDB7'), edge: cssVar('--map-marker-stroke', '#182327'), hover: cssVar('--map-hover-stroke', '#347DA8'), selected: cssVar('--map-selected-stroke', '#176B82'), shadowOpacity: Number(cssVar('--scene-shadow-opacity', '0.2')) || 0.2}});
-    } catch (e) { state.scene = null; console.warn('3D scene unavailable', e); }
-  }
   state.checkPoints = installCheckPoints(map, {beforeId: before});
   state.overlay = installGazetteOverlay(map, {library: window.maplibregl, beforeId: ROADS_NOW, limit: mobilePortrait() ? MAX_SHEETS.phone : MAX_SHEETS.wide, onState: s => { state.overlayState = s; renderMapStatus(); }});
   updateSpatialLayers();
@@ -722,12 +717,8 @@ function renderMapStatus() {
   $('map-status').textContent = text;
 }
 
-/** Decrees under a point: walls first (nearest), then lines and zones on the ground. */
-function decreesAt(point) {
-  const out = (state.scene?.hitTest([point.x, point.y]) || []).map(h => h.id);
-  for (const sid of state.linesLayer?.at(point) || []) { const d = state.decrees[sid]; if (d && !out.includes(d.id)) out.push(d.id); }
-  return out;
-}
+/** Decrees under a point: lines first, then the zones that hold it, smallest first. */
+const decreesAt = point => (state.linesLayer?.at(point) || []).map(sid => state.decrees[sid]?.id).filter(Boolean);
 function renderRayStatus(ids, cycle = 0) {
   const el = $('ray-status'), list = ids.slice(0, 8);
   // The open decree needs no name under the pointer; its panel says it.
@@ -745,12 +736,11 @@ function wireMap() {
       if (state.picking) { state.map.getCanvas().style.cursor = 'crosshair'; $('ray-status').hidden = true; return; }
       const ids = decreesAt(e.point), top = ids[0] || '';
       state.map.getCanvas().style.cursor = top ? 'pointer' : '';
-      state.scene?.setHover(top);
       state.linesLayer?.hover(top ? state.byId.get(top).index : -1, state.version);
       renderRayStatus(ids, ids.join() === state.cycle.ids.join() ? state.cycle.cycle : 0);
     });
   });
-  state.map.on('mouseout', () => { state.scene?.setHover(''); state.linesLayer?.hover(-1); $('ray-status').hidden = true; });
+  state.map.on('mouseout', () => { state.linesLayer?.hover(-1); $('ray-status').hidden = true; });
   state.map.on('click', e => {
     if (state.picking) { setPoint([e.lngLat.lng, e.lngLat.lat]); return; }
     if (!state.loaded) return;
@@ -788,25 +778,18 @@ function initMap() {
     onSelect: code => { $('province').value = code; state.panel = {mode: 'overview', id: ''}; update({fit: true}); }});
   state.pins = installStationPins(state.map, $('map'), {
     reservedBottom, labelMinZoom: 8.4,
-    // Names of the decrees within their term; the others are named from a closer look, or when none of those is in view.
-    labelLimit: zoom => {
-      const small = mobilePortrait();
-      if (zoom >= 12) return small ? 10 : 30;
-      // Names of decrees within their term come first; the others are named only where none of those is on screen.
-      const {clientWidth: w, clientHeight: h} = state.map.getContainer();
-      const loud = loudRoads(), n = state.drawn.filter(d => { if (!isTall(d, loud)) return false; const p = state.map.project(pointOf(lineOf(d), state.version)); return p.x > 0 && p.x < w && p.y > 0 && p.y < h - reservedBottom(); }).length;
-      return Math.min(small ? 5 : 10, n || 8);
-    }, overlayLabel: L('หมุดของเส้นเขตสำรวจ ใช้ลูกศรเลือกหมุดถัดไป', 'Pins of the survey lines; use the arrow keys for the next one'),
-    altitude: row => { const d = state.byId.get(row.id), loud = loudRoads(); return state.view3d && state.scene && (!loud || loud.has(d.id)) ? state.scene.heightOf(isTall(d, loud)) : 0; },
+    // While a zone the map speaks of is on screen, only those are named; the others from a closer look, or where there is none.
+    labelLimit: zoom => { const small = mobilePortrait(); return zoom >= NAMES_ALL_ZOOM ? (small ? 10 : 30) : Math.min(small ? 5 : 10, thickInView().length || 8); },
+    labelled: (row, zoom) => zoom >= NAMES_ALL_ZOOM || !thickInView().length || isThick(state.byId.get(row.id), loudRoads()),
+    overlayLabel: L('หมุดของเส้นเขตสำรวจ ใช้ลูกศรเลือกหมุดถัดไป', 'Pins of the survey lines; use the arrow keys for the next one'),
     // A road that is coming is named with the date its agency gives, so the map says when as well as where.
-    describe: row => { const d = state.byId.get(row.id), loud = loudRoads(), x = loud?.get(d.id), due = dueText(x?.project, state.today); return {label: [d.name, x ? stateName(x.state) : termName(d.term), due ? due.text : ''].filter(Boolean).join(' · '), shortLabel: shortName(x ? [x.count ? yearText(x.count.slice(0, 4)) : '', roadLabel(x)].filter(Boolean).join(' · ') : d.name), color: kindColor(d.kind), priority: isTall(d, loud) ? 2 : 1}; },
-    onSelect: r => selectDecree(r.id), onHover: r => { state.scene?.setHover(r ? r.id : ''); state.linesLayer?.hover(r ? state.byId.get(r.id).index : -1, state.version); renderRayStatus(r ? [r.id] : []); },
+    describe: row => { const d = state.byId.get(row.id), loud = loudRoads(), x = loud?.get(d.id), due = dueText(x?.project, state.today); return {label: [d.name, x ? stateName(x.state) : termName(d.term), due ? due.text : ''].filter(Boolean).join(' · '), shortLabel: shortName(x ? [x.count ? yearText(x.count.slice(0, 4)) : '', roadLabel(x)].filter(Boolean).join(' · ') : d.name), color: kindColor(d.kind), priority: isThick(d, loud) ? 2 : 1}; },
+    onSelect: r => selectDecree(r.id), onHover: r => { state.linesLayer?.hover(r ? state.byId.get(r.id).index : -1, state.version); renderRayStatus(r ? [r.id] : []); },
     onLayout: () => renderMapStatus(),
   });
   updatePins();
   wireMap();
   state.map.on('style.load', installSpatialLayers);
-  state.map.on('zoomend', () => { if (state.loaded && state.scene?.setScale({zoom: state.map.getZoom(), latitude: state.map.getCenter().lat})) state.pins?.layout(); });
   state.map.on('error', e => console.warn('Map resource', e.error?.message || e));
   reloadOnContextLoss(state.map);
   fetch(TILEJSON_URL).then(r => r.json()).then(j => { state.tileTemplate = j.tiles?.[0] || ''; if (state.loaded) updateSpatialLayers(); }).catch(e => { partial('basemap'); console.warn('TileJSON', e); });
@@ -815,7 +798,6 @@ async function startMap() {
   const el = $('map-failure');
   try {
     await loadMapLibrary();
-    try { state.THREE = await loadThree(); } catch (e) { state.THREE = null; console.warn('3D unavailable, 2D lines only', e); }
     el.hidden = true;
     initMap();
   } catch (e) {
@@ -826,8 +808,7 @@ async function startMap() {
   }
 }
 function toggle3d() {
-  state.view3d = !state.view3d;
-  $('toggle-3d').setAttribute('aria-pressed', String(state.view3d));
+  state.view3d = !tilted();
   renderLegend();
   updateSpatialLayers();
   updatePins();
@@ -884,7 +865,7 @@ function restoreFromURL() {
   if (SORTS.includes(p.get('sort'))) state.sort = p.get('sort');
   $('sort').value = state.sort;
   state.version = p.get('line') === 'draft' ? 'draft' : 'aligned';
-  state.view3d = p.get('view3d') !== '0';
+  state.view3d = {0: false, 1: true}[p.get('view3d')] ?? null;
   state.placesOn = p.get('places') === '1';
   if (ROLES.includes(p.get('role'))) state.role = p.get('role');
   const at = parsePoint(p.get('pt') || '');
@@ -896,7 +877,6 @@ function restoreFromHistory() {
   Object.assign(state, {view: 'ahead', sort: 'date', role: 'branch', point: null, result: null, panel: {mode: 'overview', id: ''}, sheetIndex: -1, placesOn: false});
   $('check-input').value = '';
   restoreFromURL();
-  $('toggle-3d').setAttribute('aria-pressed', String(state.view3d));
   loadChecks();
   if (state.panel.mode !== 'overview') loadAround();
   update({fit: true});
@@ -925,7 +905,7 @@ function wireEvents() {
     });
   });
   $('fit-map').onclick = () => { const b = mergeBounds(state.drawn.map(d => lineBounds(lineOf(d)))); state.panel = {mode: 'overview', id: ''}; update(); if (b && state.map) state.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], {padding: cameraPadding(), pitch: 0, bearing: 0, animate: animate()}); state.lastPreset = 'plan'; };
-  $('bangkok-map').onclick = () => { if (state.map) applyPreset(state.map, state.view3d ? 'city' : 'plan', {center: BANGKOK.center, zoom: BANGKOK.zoom, animate: animate()}); };
+  $('bangkok-map').onclick = () => { if (state.map) applyPreset(state.map, tilted() ? 'city' : 'plan', {center: BANGKOK.center, zoom: BANGKOK.zoom, animate: animate()}); };
   $('toggle-3d').onclick = toggle3d;
   $('mobile-panel').onclick = () => { $('panel').classList.contains('is-open') ? closeMobilePanel() : openMobilePanel(); };
   $('close-mobile-panel').onclick = closeMobilePanel;
@@ -996,7 +976,6 @@ async function init() {
     registerDataNames(state);
     fillOptions();
     restoreFromURL();
-    $('toggle-3d').setAttribute('aria-pressed', String(state.view3d));
     try { $('theme').value = localStorage.getItem(THEME_KEY) || 'auto'; } catch { /* private mode */ }
     applyTheme();
     wireEvents();

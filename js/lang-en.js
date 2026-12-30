@@ -66,7 +66,7 @@ export default {
     'ปิดวิธีใช้': 'Close help',
     'ใช้ก่อนเซ็นซื้อ เช่า หรือรับที่ดินเป็นหลักประกัน: แปลงติดเขตสำรวจไหม ถนนใหม่สายไหนกำลังมา และต้องยืนยันอะไรกับหน่วยงาน': 'Use it before you buy, lease or lend on land: is the plot in a survey zone, which new road is coming, and what to confirm with the agency',
     'หาโครงการ': 'Find a project',
-    'ค้นชื่อโครงการ อำเภอ หรือตำบล เลือกจังหวัด หรือกดเส้นและหมุดบนแผนที่ ถ้าหลายเขตซ้อนกัน กดซ้ำที่เดิมเพื่อสลับ': 'Search a project, district or subdistrict, choose a province, or press a line or a pin on the map. Where zones overlap, press again at the same place for the next one',
+    'ค้นชื่อโครงการ อำเภอ หรือตำบล เลือกจังหวัด หรือกดเส้นและหมุดบนแผนที่ ถ้าหลายเขตซ้อนกัน กดซ้ำที่เดิมเพื่อสลับ มองจากไกล เขตที่แคบเป็นเส้นกลางเขต ซูมเข้าจึงเห็นความกว้าง': 'Search a project, district or subdistrict, choose a province, or press a line or a pin on the map. Where zones overlap, press again at the same place for the next one. From afar a narrow zone is the line along its middle; zoom in to see its width',
     'ตรวจเส้น': 'Check a line',
     'กด “แผนที่ราชกิจจาฯ” บนแผนที่ หน้าเว็บวางแผนที่ต้นฉบับลงบนพื้นที่จริง เส้นแดงคือเส้นร่าง หมึกดำคือแผนที่ต้นฉบับ เส้นสีฟ้าคือถนนปัจจุบัน ถ้าถนนที่พิมพ์ทับถนนปัจจุบัน แปลว่าแผ่นนั้นวางตรง ฉบับที่ยังไม่มีแผ่นบนหน้าเว็บ มีลิงก์เปิดไฟล์ราชกิจจานุเบกษาที่หน้าแผนที่ให้เทียบ': 'Press “Gazette map” on the map and the page lays the printed map on the ground. The red line is the drafted line, black ink the printed map, blue lines the roads of today. Where printed roads lie on today’s, the sheet is placed right. A decree without a sheet on the page has a link to the gazette’s file at the page of its map',
     'ร่างเดิมกับเส้นที่จัดแล้ว': 'As drafted, and aligned',

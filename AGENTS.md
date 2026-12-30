@@ -12,7 +12,7 @@ Read `PRODUCT_STATEMENT.md` and `DATA_METHOD.md` before changing what the first 
 ## Who reads it, and what the first screen argues
 
 - Four readers, one row of chips (`ROLES` in `js/ahead.js`): `branch` (whoever opens roadside branches: petrol stations, drive-thrus, roadside stores — the default), `land`, `bank`, `local`. A role changes the first finding, the order of the panel, what the map speaks of and the suggestions before signing. It never changes a measured figure.
-- For `branch` the map speaks of the new roads on their way: tall wall = being built, low = no building in sight, every other zone a faint line that can still be pressed. For the other roles a tall wall is a decree within its term. The legend prints which one is on.
+- For `branch` the map speaks of the new roads on their way: a thick line = being built, a dashed one = no building in sight, every other zone a faint line that can still be pressed. For the other roles a thick line is a decree within its term. The legend prints which one is on.
 - The printed map is off when a decree opens (`mapOn`): it is how a reader checks a line, one press away, not what the page opens with.
 
 ## Looking ahead
@@ -43,9 +43,11 @@ An open decree lays three things in one picture: the drafted line, the gazette's
 
 ## Map
 
-- Layer order, bottom to top: province frames, printed map, today's roads, subdistrict frames, survey fill, dashed version, halo, line, hit area, building massing, 3D walls, check points, labels. New layers go through `beforeId`.
+- Layer order, bottom to top: province frames, printed map, today's roads, subdistrict frames, zone colour, buildings, the other version (dashed), halo, line, dashed line, hover, hit area, check points, labels. New layers go through `beforeId`.
 - Counted highways and the dotted line to the nearest zone come from `js/ahead-map.js`; the highways hide while the printed map is on.
-- Walls say one thing at a time, printed in the legend (see “Who reads it”). Their height follows the zoom and is never a measure. Colour = the kind of project (LDS categorical series), always beside its word.
+- A zone lies flat on the ground and nothing of it has a height (at the owner's request, 2026-12-30: the curtains that stood on the outlines were hard to read). Thick, dashed and thin say one thing at a time, printed in the legend (see “Who reads it”). Colour = the kind of project (LDS categorical series), always beside its word.
+- A strip thinner than `STRIP_PX` on the screen is drawn as the line along its middle (`m`, with its width `w`, in `data/boundaries.json`; `scripts/centre-lines.py` makes both from the drafted outline, so run it after any change of an outline). That line is a way to draw the zone, never the alignment of the road: measure nothing from it and call it nothing but the middle of the zone.
+- Seen from above while nothing is open, tilted once a decree or a plot is open (`tilted`); a press on 3D holds from then on, in the address too. The buildings are the family of routes (`js/look.js`): grey, see-through, on the zone's colour and under its lines.
 - The distance from the roads uses the exact 41-sample LDS `confidence` table, the same HEX on both themes, on a log scale from 10 to 1,000 m. Do not interpolate, invert or fade it.
 - The subdistricts a decree names (`data/places.json`) are drawn only when the reader asks: a solid frame where the line reaches one, a dashed and lightly filled one where it does not, in `series-5-ink`. They sit between today's roads and the survey fill; their names have a source of their own, so a missing font never takes the frames away.
 - A line that misses a named subdistrict is a line to look at, never “wrong”: today's frames are simplified and boundaries change. The rule is `REACH_M` (500 m) in `js/model.js`, the same number the data was built with (`places.json` `meta.reachM`).

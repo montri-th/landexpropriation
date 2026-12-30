@@ -273,7 +273,15 @@ report['added'] = {'script': 'scripts/add-lines.py', 'on': args.built_on, 'kinds
 dump = lambda obj, end='\n': json.dumps(obj, ensure_ascii=False, separators=(',', ':'), allow_nan=False) + end
 files = {'landexpropriation.json': dump(main), 'boundaries.json': dump(bounds), 'ahead.json': dump(ahead, ''), 'places.json': dump(places), 'build-report.json': dump(report)}
 if args.check:
-    bad = [n for n, s in files.items() if (OUT / n).read_text('utf-8') != s]; need(not bad, f'differs from a fresh build: {bad}'); print('check: same bytes', len(files), 'files')
+    def kept(n):      # data/boundaries.json without what scripts/centre-lines.py adds to it afterwards
+        text = (OUT / n).read_text('utf-8')
+        if n != 'boundaries.json': return text
+        doc = json.loads(text); doc['meta'].pop('middle', None)
+        for row in doc['rows']:
+            for v in ('draft', 'aligned'):
+                for key in 'mw': (row[v] or {}).pop(key, None)
+        return dump(doc)
+    bad = [n for n, s in files.items() if kept(n) != s]; need(not bad, f'differs from a fresh build: {bad}'); print('check: same bytes', len(files), 'files')
 else:
     for n, s in files.items(): (OUT / n).write_text(s, 'utf-8')
     print(json.dumps({**counts, 'methods': report['methods'], 'kinds': report['kinds'], 'kindsFromPurpose': told, 'drawnZones': ahead['meta']['drawnZones'], 'stale': ahead['meta']['stale'], 'match': {k: v for k, v in yard[METHOD].items()}, 'places': yard['places'], 'units': len(places['units']), 'highways': len(used), 'bytes': {n: len(s.encode()) for n, s in files.items()}}, ensure_ascii=False))
