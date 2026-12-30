@@ -4,7 +4,7 @@
  "productId": "citymeter-landexpropriation",
  "productName": "CityMETER: Land Expropriation",
  "productVersion": "0.5.0",
- "releaseTag": "20261230-r3",
+ "releaseTag": "20261230-r4",
  "updatedOn": "2026-12-30",
  "status": "draft_for_owner_review",
  "repository": "https://github.com/montri-th/landexpropriation",
@@ -103,7 +103,7 @@
  ],
  "delivery": {
   "kind": "static site",
-  "cacheTag": "?v=20261230-r3",
+  "cacheTag": "?v=20261230-r4",
   "tests": "npm test",
   "liveCheck": "npm run verify:live"
  },
@@ -172,7 +172,7 @@
   },
   {
    "id": "N11",
-   "task": "หาจำนวนแปลง ไร่ และสิ่งปลูกสร้างของ 9 โครงการที่ยังไม่พบรายงานของหน่วยงาน และเทียบอีก 21 โครงการกับหน้าต้นทาง",
+   "task": "หาจำนวนแปลง ไร่ และสิ่งปลูกสร้างของ 9 โครงการที่ยังไม่พบรายงานของหน่วยงาน และให้คนสุ่มตรวจตัวเลขของ 41 โครงการที่ AI อ่านเทียบแล้ว",
    "owner": "ทีมข้อมูล",
    "status": "open"
   },
