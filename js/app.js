@@ -26,7 +26,7 @@
  */
 import {registerDataNames} from './lang.js';
 import {decodeDecrees, decodeLines, decodePlaces, distanceOf, reachOf, fallsShort, REACH_M, todayInBangkok, searchText, filterDecrees, termFinding, farthest, byProvince, sortDecrees, SORTS, METHODS, TERMS, provinceByCode, PROVINCE_LIST,
-  versionOf, shapeOf, pointOf, pathsOf, geometriesOf, boundsOfPaths, mergeBounds, daysBetween} from './model.js';
+  versionOf, shapeOf, pointOf, pathsOf, partsOf, boundsOfPaths, mergeBounds, daysBetween} from './model.js';
 import {renderOverview, renderDecree, renderFilterChips, termPill, pdfHref, limitsHtml} from './panel.js';
 import {methodHtml, provinceHtml, yearHtml} from './charts.js';
 import {aheadHtml, comingHtml, trafficHtml} from './ahead-charts.js';
@@ -41,7 +41,7 @@ import {installLines, installRoadsNow, installPlaceFrames, installCheckPoints, i
 import {installGazetteOverlay, cornersFor, MAX_SHEETS} from './gazette-overlay.js';
 import {installProvinceLayers, provinceBounds} from './provinces.js';
 import {buildMapStyle, basemapPalette, TILEJSON_URL, MASSING_BEFORE} from './map-style.js';
-import {installMassing} from './massing.js';
+import {installMassing, CITY_LAYER, FOCUS_LAYER} from './massing.js';
 import {installScene, cycleHits} from './scene.js';
 import {presetFor, applyPreset, fitPitched} from './camera.js';
 import {buildBreadcrumb, renderBreadcrumb} from './breadcrumb.js';
@@ -94,6 +94,7 @@ const rowOf = d => (d && state.ahead?.rows[d.id]) || null;
 const linkOf = d => state.links?.get(d.id) || null;
 /** The latest drawn decree of the same project after this one, or null. */
 const newerOf = d => { let found = null; for (let n = linkOf(d)?.next, hops = 0; n && hops < 9; n = linkOf(n)?.next, hops++) if (rowOf(n)) found = n; return found; };
+const FORM = new URLSearchParams(location.search).get('form') || 'a';   // TEMPORARY: forms to compare
 const kindColor = id => cssVar(`--${kindToken(id)}-fill`, '#8AA4AA');
 const sheetOpen = () => mobilePortrait() && $('panel').classList.contains('is-open');
 /** The printed map can be laid only under a line that has its sheets (the lines added in 0.5.0 have none yet). */
@@ -632,7 +633,7 @@ function lineFeatures() {
     if (!line) continue;
     for (const v of line.aligned ? ['draft', 'aligned'] : ['draft']) {
       const shape = line[v], b = lineBounds(line, v), size = (b[2] - b[0]) * (b[3] - b[1]);
-      for (const geometry of geometriesOf(shape)) out.push({type: 'Feature', properties: {sid: d.index, v, only: line.aligned ? 0 : 1, color: kindColor(d.kind), w: d.term === 'within' ? 1 : 0, size}, geometry});
+      for (const {part, z, geometry} of partsOf(shape)) out.push({type: 'Feature', properties: {sid: d.index, v, only: line.aligned ? 0 : 1, color: kindColor(d.kind), size, part, z}, geometry});
     }
   }
   return out;
@@ -658,7 +659,9 @@ function updateSpatialLayers() {
   state.provinceLabels?.update(model && !open ? model.provinces.filter(p => p.stations > 0 || p.code === code).map(p => ({id: p.code, name: provinceName(p.code), unit: loud ? L('ถนนใหม่ที่กำลังมา', 'new roads on the way') : '', count: num(p.stations), state: p.state, quiet: Boolean(code) && p.code !== code, labelPoint: p.feature.properties?.labelPoint || null, feature: p.feature})) : [], {selectedId: code, LngLatBounds: maplibregl.LngLatBounds});
   const ids = new Set(state.drawnIds);
   if (line) ids.add(open.index);
-  state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor(), loud: loud && [...loud.values()].map(x => x.d.index)});
+  const strong = (loud ? [...loud.values()].map(x => x.d) : state.drawn.filter(d => isTall(d, null))), dashed = loud ? strong.filter(d => !isTall(d, loud)) : [];
+  if (FORM === 'b' && state.view3d) for (const d of line ? [open] : strong) ids.delete(d.index);
+  state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor(), strong: strong.map(d => d.index), dashed: dashed.map(d => d.index), quiet: Boolean(loud)});
   state.roadsNow?.setVisible(Boolean(line) && state.roadsOn);
   state.frames?.set(line && state.placesOn ? currentPlaces() : []);
   state.checkPoints?.set(line && state.version === 'draft' || (line && !line.aligned) ? state.checks?.[line.id] : []);
@@ -671,7 +674,8 @@ function updateSpatialLayers() {
   state.aheadLayers?.setPoint(state.point, near && near.at && near.edge > 40 ? {at: near.at, text: metresText(near.edge)} : null);
   if (state.scene) {
     state.scene.setEnabled(state.view3d);
-    state.scene.setWalls(sceneWalls());
+    state.scene.setWalls(FORM === 'now' ? sceneWalls() : []);
+    state.scene.setSlabs(FORM === 'b' && state.view3d ? (line ? [open] : strong).map(d => ({id: d.id, shape: shapeOf(lineOf(d), state.version), color: checkColor() || kindColor(d.kind), dashed: !line && dashed.includes(d)})) : []);
     state.scene.setSelected(line ? open.id : '');
     state.scene.setScale({zoom: map.getZoom(), latitude: map.getCenter().lat});
   }
@@ -690,7 +694,6 @@ function installSpatialLayers() {
   state.roadsNow = installRoadsNow(map, {beforeId: before});
   state.aheadLayers = installAheadLayers(map, window.maplibregl, {beforeId: before, color: cssVar('--map-marker-stroke', '#182327'), halo: cssVar('--map-marker-halo', '#FFFFFF')});
   state.frames = installPlaceFrames(map, {beforeId: before});
-  state.linesLayer = installLines(map, lineFeatures(), {beforeId: before});
   state.massing = installMassing(map, {
     beforeId: before, colors: {quiet: palette.massingQuiet, focus: palette.massingFocus, ground: palette.ground},
     tileUrl: t => (state.tileTemplate ? state.tileTemplate.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y) : ''),
@@ -702,6 +705,8 @@ function installSpatialLayers() {
         palette: {context: cssVar('--scene-context', '#FFFFFF'), lineQuiet: cssVar('--scene-line-quiet', '#B4BDB7'), edge: cssVar('--map-marker-stroke', '#182327'), hover: cssVar('--map-hover-stroke', '#347DA8'), selected: cssVar('--map-selected-stroke', '#176B82'), shadowOpacity: Number(cssVar('--scene-shadow-opacity', '0.2')) || 0.2}});
     } catch (e) { state.scene = null; console.warn('3D scene unavailable', e); }
   }
+  // Over the buildings and the scene, so none of them hides where a zone ends; its fill lies on the ground under them.
+  state.linesLayer = installLines(map, lineFeatures(), {beforeId: before, fillBefore: [CITY_LAYER, FOCUS_LAYER].find(id => map.getLayer(id))});
   state.checkPoints = installCheckPoints(map, {beforeId: before});
   state.overlay = installGazetteOverlay(map, {library: window.maplibregl, beforeId: ROADS_NOW, limit: mobilePortrait() ? MAX_SHEETS.phone : MAX_SHEETS.wide, onState: s => { state.overlayState = s; renderMapStatus(); }});
   updateSpatialLayers();
@@ -797,7 +802,7 @@ function initMap() {
       const loud = loudRoads(), n = state.drawn.filter(d => { if (!isTall(d, loud)) return false; const p = state.map.project(pointOf(lineOf(d), state.version)); return p.x > 0 && p.x < w && p.y > 0 && p.y < h - reservedBottom(); }).length;
       return Math.min(small ? 5 : 10, n || 8);
     }, overlayLabel: L('หมุดของเส้นเขตสำรวจ ใช้ลูกศรเลือกหมุดถัดไป', 'Pins of the survey lines; use the arrow keys for the next one'),
-    altitude: row => { const d = state.byId.get(row.id), loud = loudRoads(); return state.view3d && state.scene && (!loud || loud.has(d.id)) ? state.scene.heightOf(isTall(d, loud)) : 0; },
+    altitude: row => { const d = state.byId.get(row.id), loud = loudRoads(); return FORM === 'now' && state.view3d && state.scene && (!loud || loud.has(d.id)) ? state.scene.heightOf(isTall(d, loud)) : 0; },
     // A road that is coming is named with the date its agency gives, so the map says when as well as where.
     describe: row => { const d = state.byId.get(row.id), loud = loudRoads(), x = loud?.get(d.id), due = dueText(x?.project, state.today); return {label: [d.name, x ? stateName(x.state) : termName(d.term), due ? due.text : ''].filter(Boolean).join(' · '), shortLabel: shortName(x ? [x.count ? yearText(x.count.slice(0, 4)) : '', roadLabel(x)].filter(Boolean).join(' · ') : d.name), color: kindColor(d.kind), priority: isTall(d, loud) ? 2 : 1}; },
     onSelect: r => selectDecree(r.id), onHover: r => { state.scene?.setHover(r ? r.id : ''); state.linesLayer?.hover(r ? state.byId.get(r.id).index : -1, state.version); renderRayStatus(r ? [r.id] : []); },

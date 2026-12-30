@@ -16,7 +16,7 @@ import {SOURCE_ID} from './map-style.js';
 import {L} from './words.js';
 
 export const LINE_SOURCE = 'survey-lines';
-export const LINE_LAYERS = Object.freeze({fill: 'survey-fill', other: 'survey-other', halo: 'survey-halo', line: 'survey-line', selected: 'survey-selected', hit: 'survey-hit'});
+export const LINE_LAYERS = Object.freeze({fill: 'survey-fill', other: 'survey-other', halo: 'survey-halo', line: 'survey-line', dash: 'survey-dash', selected: 'survey-selected', hit: 'survey-hit'});
 export const ROADS_NOW = 'roads-now';
 export const FRAME_SOURCE = 'place-frames';
 export const NAME_SOURCE = 'place-names';
@@ -43,51 +43,75 @@ export function featureBounds(feature, LngLatBounds) {
 }
 
 
-const WIDTH = (within, past) => ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'w'], 1], within * 0.45, past * 0.45], 11, ['case', ['==', ['get', 'w'], 1], within * 0.8, past * 0.8], 16, ['case', ['==', ['get', 'w'], 1], within * 1.4, past * 1.4]];
+/* ---------- the zones ---------- */
+/** Stops of a zoom expression in which each zone changes at a zoom of its own (`z`, model.partsOf). */
+const STEPS = Array.from({length: 27}, (_, i) => 4 + i / 2);
+const isMiddle = ['==', ['get', 'part'], 'middle'];
+/** Paint value by zoom: `area` where the zone is wide enough to be read as an area, `middle` for the line that stands for it before. */
+const byWidth = (area, middle) => ['interpolate', ['linear'], ['zoom'], ...STEPS.flatMap(at => {
+  const open = ['<=', ['get', 'z'], at], value = v => (typeof v === 'function' ? v(at) : v);
+  return [at, ['case', isMiddle, ['case', open, 0, value(middle)], ['case', open, value(area), 0]]];
+})];
+const lerp = (x, points) => { let k = 1; while (k < points.length - 1 && x > points[k][0]) k++; const [[x0, y0], [x1, y1]] = [points[k - 1], points[k]]; return y0 + (y1 - y0) * Math.max(0, Math.min(1, (x - x0) / (x1 - x0))); };
+/** Line widths in pixels by zoom. A strip seen from afar is drawn like a road on a map; an outline is thinner. */
+export const LINE_PX = Object.freeze({
+  middle: {strong: [[5, 2.2], [9, 5], [13, 7]], plain: [[5, 0.8], [9, 1.7], [13, 2.6]]},
+  edge: {strong: [[5, 1.4], [10, 2.4], [16, 4.2]], plain: [[5, 0.6], [10, 1.3], [16, 2.4]]},
+});
 
 /**
- * Survey lines. features: {sid, v: 'draft' | 'aligned', only: 1 when the decree has one version, color, w: 1 within its term}.
- * update({ids, version, selected, checking}): ids = drawn decrees (null = all), version = the one shown, selected = the
- * open decree's sid (-1 none), checking = the colour of a line under check, '' when its printed map is off.
+ * Survey zones, flat on the ground. features: {sid, v: 'draft' | 'aligned', only: 1 when the decree has one version, color,
+ * part, z}. A zone is a coloured area with a crisp edge; where it is too narrow to be seen as one, the line along its middle
+ * stands for it, like a road on a map. Its edge lies over the buildings, so none of them hides where it ends.
+ * update({ids, version, selected, checking, strong, dashed, quiet}): ids = drawn decrees (null = all), version = the one
+ * shown, selected = the open decree's sid (-1 none), checking = the colour of a zone under check, '' when its printed map is
+ * off; strong = the decrees the map speaks of (thick and filled), dashed = those of them drawn dashed, quiet = the others are
+ * only there to be pressed.
  */
-export function installLines(map, features, {beforeId} = {}) {
+export function installLines(map, features, {beforeId, fillBefore = beforeId} = {}) {
   map.addSource(LINE_SOURCE, {type: 'geojson', data: {type: 'FeatureCollection', features}, tolerance: 0.2,
     attribution: L('เส้นร่าง: CityMETER จากแผนที่ในราชกิจจานุเบกษา', 'Drafted lines: CityMETER, from maps in the Royal Gazette')});
   const ink = () => cssVar('--map-marker-stroke', '#182327'), halo = () => cssVar('--map-marker-halo', '#FFFFFF');
-  const none = ['==', ['get', 'sid'], -1];
-  const add = layer => map.addLayer(layer, beforeId);
-  add({id: LINE_LAYERS.fill, type: 'fill', source: LINE_SOURCE, filter: none, paint: {'fill-color': ['get', 'color'], 'fill-opacity': 0.14, 'fill-antialias': false}});
-  add({id: LINE_LAYERS.other, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round'}, paint: {'line-color': ink(), 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 16, 2], 'line-dasharray': [3, 2.5], 'line-opacity': 0.85}});
-  add({id: LINE_LAYERS.halo, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': halo(), 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 2.6, 11, 4.6, 16, 7.4], 'line-opacity': 0.8}});
-  add({id: LINE_LAYERS.line, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': ['get', 'color'], 'line-width': WIDTH(3.4, 2.1)}});
-  add({id: LINE_LAYERS.selected, type: 'line', source: LINE_SOURCE, filter: none, layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': cssVar('--map-selected-stroke', '#176B82'), 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.4, 11, 2, 16, 2.6]}});
-  add({id: LINE_LAYERS.hit, type: 'line', source: LINE_SOURCE, filter: none, paint: {'line-color': '#000000', 'line-opacity': 0, 'line-width': 16}});
+  const none = ['==', ['get', 'sid'], -1], round = {'line-join': 'round', 'line-cap': 'round'};
+  const add = (layer, before = beforeId) => map.addLayer({source: LINE_SOURCE, filter: none, ...layer}, before);
+  add({id: LINE_LAYERS.fill, type: 'fill', paint: {'fill-color': ['get', 'color'], 'fill-opacity': 0, 'fill-antialias': false}}, fillBefore);
+  add({id: LINE_LAYERS.other, type: 'line', layout: {'line-join': 'round'}, paint: {'line-color': ink(), 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 16, 2], 'line-dasharray': [3, 2.5], 'line-opacity': 0.85}});
+  add({id: LINE_LAYERS.halo, type: 'line', layout: round, paint: {'line-color': halo()}});
+  add({id: LINE_LAYERS.line, type: 'line', layout: round, paint: {'line-color': ['get', 'color']}});
+  add({id: LINE_LAYERS.dash, type: 'line', layout: {'line-join': 'round'}, paint: {'line-color': ['get', 'color'], 'line-dasharray': [1.6, 1.1]}});
+  add({id: LINE_LAYERS.selected, type: 'line', layout: round, paint: {'line-color': cssVar('--map-selected-stroke', '#176B82'), 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.4, 11, 2, 16, 2.6]}});
+  add({id: LINE_LAYERS.hit, type: 'line', paint: {'line-color': '#000000', 'line-opacity': 0, 'line-width': 16}});
+  const paint = (id, values) => { for (const [k, v] of Object.entries(values)) map.setPaintProperty(id, k, v); };
   let hovered = '';
-  function update({ids = null, version = 'aligned', selected = -1, checking = '', loud = null} = {}) {
-    const shown = ['any', ['==', ['get', 'only'], 1], ['==', ['get', 'v'], version]], isSelected = ['==', ['get', 'sid'], selected];
-    // While a line is checked against its printed map (`checking` = its colour then), no other line is drawn, and this one
-    // is thin and without a halo, so the printed boundary stays visible under it.
-    const inIds = checking && selected >= 0 ? isSelected : ids ? ['in', ['get', 'sid'], ['literal', [...ids]]] : true;
-    const base = ['all', shown, inIds];
-    map.setFilter(LINE_LAYERS.fill, ['all', shown, inIds, ['==', ['geometry-type'], 'Polygon']]);
-    // `loud` = the decrees the map speaks of while none is open; the others stay as faint lines, still there to press.
-    const isLoud = loud ? ['in', ['get', 'sid'], ['literal', [...loud]]] : true;
-    map.setPaintProperty(LINE_LAYERS.fill, 'fill-opacity', selected >= 0 ? ['case', isSelected, checking ? 0.1 : 0.18, 0.05] : loud ? ['case', isLoud, 0.14, 0.03] : 0.14);
-    for (const k of ['halo', 'line', 'hit']) map.setFilter(LINE_LAYERS[k], base);
-    for (const [k, prop] of [['fill', 'fill-color'], ['line', 'line-color']]) map.setPaintProperty(LINE_LAYERS[k], prop, checking || ['get', 'color']);
-    map.setPaintProperty(LINE_LAYERS.line, 'line-width', checking ? ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 2.4, 17, 3] : WIDTH(3.4, 2.1));
-    map.setPaintProperty(LINE_LAYERS.line, 'line-opacity', selected >= 0 ? ['case', isSelected, 1, 0.45] : loud ? ['case', isLoud, 1, 0.35] : 1);
-    map.setPaintProperty(LINE_LAYERS.halo, 'line-opacity', checking ? 0 : selected >= 0 ? ['case', isSelected, 0.9, 0.25] : loud ? ['case', isLoud, 0.8, 0.15] : 0.8);
-    map.setFilter(LINE_LAYERS.other, selected >= 0 ? ['all', isSelected, ['!=', ['get', 'only'], 1], ['!=', ['get', 'v'], version]] : none);
+  function update({ids = null, version = 'aligned', selected = -1, checking = '', strong = [], dashed = [], quiet = false} = {}) {
+    const oneOf = list => ['in', ['get', 'sid'], ['literal', [...list]]], isSelected = ['==', ['get', 'sid'], selected], open = selected >= 0;
+    const shown = ['any', ['==', ['get', 'only'], 1], ['==', ['get', 'v'], version]];
+    // While a zone is checked against its printed map no other zone is drawn, and this one is thin and without a halo, so
+    // the printed boundary stays visible under it.
+    const base = ['all', shown, checking && open ? isSelected : ids ? oneOf(ids) : true];
+    const isStrong = open ? isSelected : oneOf(strong), isDashed = open ? false : oneOf(dashed);
+    const width = (kind, more = 0) => at => ['case', isStrong, lerp(at, LINE_PX[kind].strong) + more, lerp(at, LINE_PX[kind].plain) + more];
+    const faint = open || quiet;
+    map.setFilter(LINE_LAYERS.fill, ['all', base, ['==', ['geometry-type'], 'Polygon']]);
+    paint(LINE_LAYERS.fill, {'fill-color': checking || ['get', 'color'], 'fill-opacity': byWidth(['case', isStrong, checking ? 0.1 : 0.34, faint ? 0.04 : 0.12], 0)});
+    map.setFilter(LINE_LAYERS.halo, ['all', base, isStrong]);
+    map.setFilter(LINE_LAYERS.line, ['all', base, ['!', isDashed]]);
+    map.setFilter(LINE_LAYERS.dash, ['all', base, isDashed]);
+    map.setFilter(LINE_LAYERS.hit, base);
+    const thin = ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 2.4, 17, 3];
+    for (const id of [LINE_LAYERS.line, LINE_LAYERS.dash]) paint(id, {'line-color': checking || ['get', 'color'], 'line-width': checking ? thin : byWidth(width('edge'), width('middle')), 'line-opacity': byWidth(['case', isStrong, 1, faint ? 0.4 : 0.75], ['case', isStrong, 1, faint ? 0.4 : 0.75])});
+    paint(LINE_LAYERS.halo, {'line-width': byWidth(width('edge', 2.6), width('middle', 2.6)), 'line-opacity': checking ? 0 : byWidth(0.85, 0.85)});
+    for (const id of [LINE_LAYERS.line, LINE_LAYERS.halo, LINE_LAYERS.dash]) map.setLayoutProperty(id, 'line-sort-key', ['case', isStrong, 1, 0]);
+    map.setFilter(LINE_LAYERS.other, open ? ['all', isSelected, ['!=', ['get', 'only'], 1], ['!=', ['get', 'v'], version], ['!=', ['get', 'part'], 'middle']] : none);
     hovered = '';
     map.setFilter(LINE_LAYERS.selected, none);
   }
-  /** Hover: a thin ring in the hover colour on one decree's line. */
+  /** Hover: a thin ring in the hover colour on one decree's zone. */
   function hover(sid, version = 'aligned') {
     const key = `${sid}:${version}`;
     if (key === hovered) return;
     hovered = key;
-    map.setFilter(LINE_LAYERS.selected, sid < 0 ? none : ['all', ['==', ['get', 'sid'], sid], ['any', ['==', ['get', 'only'], 1], ['==', ['get', 'v'], version]]]);
+    map.setFilter(LINE_LAYERS.selected, sid < 0 ? none : ['all', ['==', ['get', 'sid'], sid], ['any', ['==', ['get', 'only'], 1], ['==', ['get', 'v'], version]], ['!=', ['get', 'part'], 'middle']]);
   }
   /** Decrees at a screen point: lines first, then the zones that hold it, smallest zone first. */
   function at(point) {

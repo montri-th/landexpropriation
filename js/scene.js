@@ -23,6 +23,7 @@ export const ORIGIN = Object.freeze({lng: 100.5231, lat: 13.7367});
  * wall is `low` of it; `foot` and `top` are the curtain's opacity at the ground and at the top edge. */
 export const WALL = Object.freeze({px: 58, pxNear: 74, minM: 16, low: 0.3, foot: 0.56, top: 0.08, quiet: 0.3});
 export const SHADOW_RADIUS_M = 3200;
+const SLAB = {high: 9, min: 7};   // TEMPORARY
 
 /* ---------- pure geometry helpers (unit-tested) ---------- */
 
@@ -318,7 +319,37 @@ export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, re
     map.triggerRepaint();
   }
 
-  function rebuildAll() { rebuildContext(); rebuildWalls(); }
+  // TEMPORARY: form B, a thin slab of even height
+  function ribbon(path, half) {
+    const p = path.map(xz), left = [], right = [];
+    for (let i = 0; i < p.length; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], n = Math.hypot(dx, dz) || 1;
+      left.push([p[i][0] + (dz / n) * half, p[i][1] - (dx / n) * half]); right.push([p[i][0] - (dz / n) * half, p[i][1] + (dx / n) * half]);
+    }
+    return [[...left, ...right.reverse()]];
+  }
+  function rebuildSlabs() {
+    if (!scene) return;
+    state.meshes.slabs ??= [];
+    clear('slabs');
+    const m = metresPerPixel(state.zoom, state.latitude), height = SLAB.high * m, half = (SLAB.min * m) / 2;
+    for (const w of state.slabs || []) {
+      const positions = [], normals = [], indices = [], put = rings => {
+        const d = buildExtrusion(rings, {height, base: 0}), o = positions.length / 3;
+        for (const v of d.positions) positions.push(v); for (const v of d.normals) normals.push(v); for (const i of d.indices) indices.push(i + o);
+      };
+      w.shape.areas.forEach((rings, i) => { const s = w.shape.strips[i]; if (s && s.width < SLAB.min * m) s.paths.forEach(path => put(ribbon(path, half))); else put(rings.map(r => r.map(xz))); });
+      w.shape.lines.forEach(path => put(ribbon(path, half)));
+      if (!indices.length) continue;
+      const mesh = new THREE.Mesh(geometryFrom({positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices)}),
+        standard({color: new THREE.Color(w.color), transparent: true, opacity: w.dashed ? 0.38 : 0.94, depthWrite: true}));
+      mesh.userData = {id: w.id}; mesh.renderOrder = 2;
+      scene.add(mesh); state.meshes.slabs.push(mesh);
+    }
+    map.triggerRepaint();
+  }
+
+  function rebuildAll() { rebuildContext(); rebuildWalls(); rebuildSlabs(); }
 
   /** Hover and selection change the top edge only; the curtain keeps the colour of its kind. */
   function applyStates() {
@@ -351,6 +382,7 @@ export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, re
   }
 
   return {
+    setSlabs(list) { state.slabs = list; rebuildSlabs(); },
     setWalls(walls) { state.walls = Array.isArray(walls) ? walls : []; rebuildWalls(); },
     setContext(features) { state.context = Array.isArray(features) ? features : []; rebuildContext(); },
     setScale({zoom = state.zoom, latitude = state.latitude} = {}) {
@@ -359,6 +391,7 @@ export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, re
       if (bucket === state.bucket) return false;
       state.bucket = bucket; state.zoom = bucket;
       for (const w of state.meshes.walls) w.scale.y = heightOf(w.userData);
+      rebuildSlabs();
       map.triggerRepaint();
       return true;
     },
