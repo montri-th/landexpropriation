@@ -6,7 +6,7 @@
  *   term     — computed on the reader's day from the decree's own term (`end` = the anniversary of the day it took
  *              effect): `within` before that day, `past` from that day on, `unknown` where the data holds no term. It is
  *              a date, not a legal status; the legal status is always confirmed with the agency.
- *   line     — a drafted survey line exists (277 decrees) or not; a decree without one is listed, never drawn.
+ *   line     — a drafted survey line exists or not; a decree without one is listed, never drawn.
  *   placing  — how far the printed map sits from today's roads (metres). `read`: the map's ink laid on today's road lines,
  *              null when the sheet holds too few roads to read, never 0. A line placed by crossings has held-out check
  *              points too (`checks`: how many, their RMS, the largest). An old map with no grid is placed by the
@@ -21,7 +21,7 @@ import {PROVINCE_LIST, provinceByCode} from './provinces-list.js';
 import {decodePolyline} from './polyline.js';
 
 export {PROVINCE_LIST, provinceByCode};
-export const METHODS = Object.freeze(['agency', 'grid', 'roads', 'bearing']);
+export const METHODS = Object.freeze(['agency', 'grid', 'roads', 'bearing', 'match']);
 export const TERMS = Object.freeze(['within', 'past', 'unknown']);
 /** A reading above this many metres is worth a look before the line is used. */
 export const LOOK_M = 100;

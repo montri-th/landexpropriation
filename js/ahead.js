@@ -4,7 +4,7 @@
  * Every look ahead rests on what happened to earlier decrees, counted map by map, and each count travels with its total:
  *   road state — is there a road along the middle of a survey zone today? `open` (six tenths of it or more), `partly`,
  *                `notyet`, `building` (seen on the map, or reported by the agency), `widen` (the road was there before
- *                the decree), `unread` (the line is not placed well enough to say). Never a guess: null means no road work.
+ *                the decree), `unread` (the line is not placed well enough to say, or its outline was completed by hand and the road along it waits to be measured again, `row.stale`). Never a guess: null means no road work.
  *   chance     — of the zones in the same state on an earlier map, how many had a road four years later. The latest round
  *                is shown first, because the earlier rounds promised more than came true (data/ahead.json `rounds`).
  *   allowance  — a road the Department of Highways is building gets the time that contracts this far along still took: a
@@ -159,7 +159,7 @@ export function placeInShape(point, shape) {
 /** Metres a drafted line may be off: what was measured for the way it was placed, never less than 50. */
 export function lineMargin(line, version = 'aligned') {
   if (versionOf(line, version) === 'aligned') return 100;
-  if (line.zone) return Math.max(50, Math.round(line.zone.after ?? line.read ?? 100));
+  if (line.zone) return line.zone.margin ?? Math.max(50, Math.round(line.zone.after ?? line.read ?? 100));
   return line.off === null || line.off === undefined ? 200 : Math.min(500, Math.max(50, Math.round(line.off)));
 }
 

@@ -50,6 +50,8 @@ export function methodHtml(yard, {nameOf}) {
     // Placed by the directions of the roads: judged by today's road inside the zone, before that road helped the fit.
     strip(yard.dots.bearing, {nameOf, kind: 'bearing', median: yard.bearing.median, label: methodName('bearing'), reach: reach('bearing'),
       note: L(`${num(yard.bearing.decrees)} ฉบับ · มีถนนวิ่งไปตามเขตให้วัด ${num(yard.bearing.read)} จาก ${num(yard.bearing.sheets)} แผ่น · เกิน ${LOOK_M} ม. ${share(yard.bearing)}`, `${num(yard.bearing.decrees)} decrees · a road along the zone on ${num(yard.bearing.read)} of ${num(yard.bearing.sheets)} sheets · ${share(yard.bearing)} over ${LOOK_M} m`)}),
+    ...(yard.match ? [strip(yard.dots.match, {nameOf, kind: 'match', median: yard.match.median, label: methodName('match'), reach: reach('match'),
+      note: L(`${num(yard.match.decrees)} ฉบับ · เขตกว้างไม่เกิน ${yard.match.narrowM} ม. ที่มีถนนให้วัด ${num(yard.match.read)} ฉบับ · เกิน ${LOOK_M} ม. ${share(yard.match)}`, `${num(yard.match.decrees)} decrees · ${num(yard.match.read)} zones no wider than ${yard.match.narrowM} m with a road to measure · ${share(yard.match)} over ${LOOK_M} m`)})] : []),
     placed('agency')];
   return `<p class="chart-caption">${esc(L('แผนที่ของแต่ละแผ่นห่างจากถนนจริงกี่เมตร หนึ่งจุดคือหนึ่งแผ่น กดเพื่อเปิดฉบับนั้น', 'How many metres each printed sheet sits from today’s roads. One dot is one sheet; press it to open the decree.'))}</p>
     <ol class="strip-chart">${rows.join('')}</ol>

@@ -155,8 +155,8 @@ test('a checked point: in, at the edge, outside, and never “clear”', () => {
   const districts = decodeDistricts(rawDistricts), coming = roadsAhead(decrees, rowOf, TODAY, newer), tools = {decrees, lineOf, districts, highways, coming};
   const d = byId.get('EXD-TH-0037'), line = lineOf(d), shape = line.aligned || line.draft;
   const out = checkPoint([100.6905, 13.9025], tools);
-  assert.deepEqual([out.verdict, out.zones[0].d.id, out.district.nameEn], ['near', 'EXD-TH-0037', 'Khlong Sam Wa']);
-  assert.ok(out.zones[0].edge > out.zones[0].margin && Math.abs(metres(out.point, out.zones[0].at) - out.zones[0].edge) < 3);
+  assert.deepEqual([out.verdict, out.zones.slice(0, 2).map(z => z.d.id), out.district.nameEn], ['near', ['EXD-TH-HA8D350A72B66A8', 'EXD-TH-0037'], 'Khlong Sam Wa'], 'the nearest zone first, whatever its age');
+  for (const z of out.zones.slice(0, 2)) assert.ok(z.edge > z.margin && Math.abs(metres(out.point, z.at) - z.edge) < 3);
   assert.ok(out.undrawn.length && out.undrawn.every(x => !lineOf(x)), 'decrees of the district without a line are always told');
   assert.ok(out.coming.every(x => x.distance > 0 && x.distance <= COMING_M && !out.zones.some(z => z.d.id === x.d.id)));
   const edge = checkPoint(shape.areas[0][0][0], tools);
@@ -164,7 +164,8 @@ test('a checked point: in, at the edge, outside, and never “clear”', () => {
   const far = checkPoint([99.3, 15.9], tools);
   assert.equal(far.verdict, 'none');
   assert.match(renderPoint({result: far, rowOf, ahead, highways, highwayMeta: ahead.traffic, districtMeta: rawDistricts.meta, people: null, role: 'branch', today: TODAY}), /ยังไม่ได้แปลว่าไม่มีเขต/);
-  assert.ok(lines.every(l => lineMargin(l) >= 50 && lineMargin(l) <= 500));
+  assert.ok(lines.every(l => lineMargin(l) >= 50 && lineMargin(l) <= (l.method === 'match' ? 700 : 500)));
+  assert.ok(lines.filter(l => l.zone?.margin).every(l => l.read === null && lineMargin(l) >= 100), 'a wide zone says how far off it may be, never that it was measured on a road');
 });
 
 test('people: the last count and the projection with its range, for the district asked', () => {

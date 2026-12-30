@@ -1,0 +1,96 @@
+{
+ "schema": "citymeter-freshness/1",
+ "demo": "landexpropriation",
+ "builtOn": "2026-12-30",
+ "sources": [
+  {
+   "id": "gazette",
+   "th": "พ.ร.ฎ. กำหนดเขตที่ดินที่จะเวนคืน · ราชกิจจานุเบกษา",
+   "en": "Royal decrees on land to be expropriated · Royal Gazette",
+   "cycle": "event",
+   "newest": "2026-12-18",
+   "readOn": "2026-12-19",
+   "lateAfterDays": null,
+   "lane": "B",
+   "uses": ["count", "map", "answer", "ranking"],
+   "from": {
+    "newest": "data/landexpropriation.json#meta.indexThrough",
+    "readOn": "data/landexpropriation.json#meta.asOf",
+    "cycle": "DATA_METHOD.md: “ตัวบทและแผนที่ท้าย พ.ร.ฎ.”"
+   },
+   "files": ["data/boundaries.json", "data/checks.json", "data/maps/*", "data/trend/expropriation-decrees.json"]
+  },
+  {
+   "id": "road-maps",
+   "th": "ถนนและงานก่อสร้างในเขต ณ 1 ม.ค. ของทุกปี · OpenStreetMap",
+   "en": "Roads and road building in the zones on 1 January of each year · OpenStreetMap",
+   "cycle": "yearly",
+   "newest": "2026-12-23",
+   "readOn": "2026-12-24",
+   "lateAfterDays": 550,
+   "lane": "A",
+   "uses": ["answer", "ranking"],
+   "url": "https://www.openstreetmap.org/copyright",
+   "from": {
+    "newest": "data/ahead.json#meta.mapDate",
+    "readOn": "data/ahead.json#meta.sources[0].checked",
+    "cycle": "DATA_METHOD.md: “ณ 1 ม.ค. ของทุกปี”"
+   }
+  },
+  {
+   "id": "road-counts",
+   "th": "ปริมาณจราจรบนทางหลวง · กรมทางหลวง",
+   "en": "Traffic on national highways · Department of Highways",
+   "cycle": "yearly",
+   "newest": "2025",
+   "readOn": "2026-12-24",
+   "lateAfterDays": 550,
+   "lane": "A",
+   "uses": ["answer"],
+   "url": "https://data.go.th/dataset/gdpublish-traf62",
+   "from": {
+    "newest": "data/highways.json#meta.years[-1]",
+    "readOn": "data/highways.json#meta.source.checked",
+    "cycle": "DATA_METHOD.md: “จุดเดิมทุกปี 2560–2568”"
+   }
+  },
+  {
+   "id": "highway-contracts",
+   "th": "รายงานความก้าวหน้างานก่อสร้างทางหลวง ฉบับเดือนพฤศจิกายน · กรมทางหลวง",
+   "en": "Progress reports on highway works, the November issue · Department of Highways",
+   "cycle": "yearly",
+   "newest": "2026",
+   "readOn": "2026-12-24",
+   "lateAfterDays": 550,
+   "lane": "B",
+   "uses": ["answer"],
+   "url": "https://www.doh.go.th/content/download/detail/7673",
+   "from": {
+    "newest": "data/ahead.json#contracts.reports[-1]",
+    "readOn": "data/ahead.json#contracts.source.checked",
+    "cycle": "DATA_METHOD.md: “ฉบับเดือนพฤศจิกายน 2563–2569”"
+   }
+  },
+  {
+   "id": "projection",
+   "th": "ประมาณการประชากรรายอำเภอ · CityMETER: Administrative Area",
+   "en": "Projected people by district · CityMETER: Administrative Area",
+   "cycle": "yearly",
+   "newest": null,
+   "readOn": null,
+   "lateAfterDays": 550,
+   "lane": "A",
+   "uses": ["population"],
+   "of": {
+    "demo": "administrativearea",
+    "source": "projection"
+   }
+  }
+ ],
+ "noFigures": {
+  "data/districts.json": "outlines and names of areas and lines",
+  "data/places.json": "outlines and names of areas and lines",
+  "data/provinces.geojson": "outlines and names of areas and lines",
+  "data/build-report.json": "receipts of the files the data was built from"
+ }
+}

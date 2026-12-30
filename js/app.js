@@ -48,7 +48,9 @@ import {buildBreadcrumb, renderBreadcrumb} from './breadcrumb.js';
 import {createCodec, createNavigator} from './shell/url.js';
 import {mapBudget, budgetPixelRatio, reloadOnContextLoss} from './shell/maplibre-guard.js';
 import {pageTitle} from './shell/title.js';
+import {pageFreshness} from './shell/fresh-line.js';
 
+pageFreshness();                          // which source waits for its next round (data/freshness.json)
 const $ = id => document.getElementById(id);
 const FIELDS = ['search', 'kind', 'agency', 'province', 'term', 'method'];
 const VIEWS = Object.freeze(['ahead', 'due', 'traffic', 'year', 'province', 'method']);
@@ -94,7 +96,9 @@ const linkOf = d => state.links?.get(d.id) || null;
 const newerOf = d => { let found = null; for (let n = linkOf(d)?.next, hops = 0; n && hops < 9; n = linkOf(n)?.next, hops++) if (rowOf(n)) found = n; return found; };
 const kindColor = id => cssVar(`--${kindToken(id)}-fill`, '#8AA4AA');
 const sheetOpen = () => mobilePortrait() && $('panel').classList.contains('is-open');
-const checking = () => Boolean(currentLine()) && state.mapOn;
+/** The printed map can be laid only under a line that has its sheets (the lines added in 0.5.0 have none yet). */
+const mapShown = () => state.mapOn && Boolean(currentLine()?.sheets.length);
+const checking = () => mapShown();
 const checkColor = () => (checking() ? cssVar(`--${CHECK_TOKEN}`, '#963538') : '');
 const cameraPreset = () => presetFor({view3d: state.view3d, mode: state.panel.mode === 'overview' ? 'overview' : 'detail', twoPoint: false});
 
@@ -373,7 +377,7 @@ function renderPanel() {
   const d = current(), line = lineOf(d);
   if (d) {
     const position = state.order.findIndex(x => x.id === d.id);
-    $('panel-view').innerHTML = renderDecree(d, {line, today: state.today, kinds: state.kinds, agencies: state.agencies, review: state.data.review[d.id], version: state.version, mapOn: state.mapOn, roadsOn: state.roadsOn,
+    $('panel-view').innerHTML = renderDecree(d, {line, today: state.today, kinds: state.kinds, agencies: state.agencies, review: state.data.review[d.id], version: state.version, mapOn: mapShown(), roadsOn: state.roadsOn,
       opacity: state.opacity, checks: state.checks?.[d.id], places: currentPlaces(), placesOn: state.placesOn, position: Math.max(0, position), count: position >= 0 ? state.order.length : 0, sheetIndex: state.sheetIndex,
       outlook: state.ahead ? {...aheadModel(), row: rowOf(d), people: peopleInView()} : null, backTo: state.point ? 'point' : 'overview'});
     const range = $('map-opacity');
@@ -421,7 +425,7 @@ function renderModeBar() {
   bar.hidden = !line;
   if (!line) return;
   const chip = (action, on, label, id = '') => `<button type="button" class="mode-chip" data-action="${action}"${id ? ` data-id="${id}"` : ''} aria-pressed="${on}">${esc(label)}</button>`;
-  $('mode-chips').innerHTML = chip('toggle-map', state.mapOn, L('แผนที่ราชกิจจาฯ', 'Gazette map')) + chip('toggle-roads', state.roadsOn, L('ถนนปัจจุบัน', 'Today’s roads'))
+  $('mode-chips').innerHTML = (line.sheets.length ? chip('toggle-map', mapShown(), L('แผนที่ราชกิจจาฯ', 'Gazette map')) : '') + chip('toggle-roads', state.roadsOn, L('ถนนปัจจุบัน', 'Today’s roads'))
     + (line.aligned ? chip('version', state.version === 'draft', L('ดูร่างเดิม', 'Show the draft'), state.version === 'draft' ? 'aligned' : 'draft') : '');
   syncMapChrome();
 }
@@ -435,11 +439,11 @@ function renderLegend() {
   if (line) {
     const twin = Boolean(line.aligned), v = versionOf(line, state.version), pts = (state.checks?.[line.id] || []), frames = state.placesOn ? currentPlaces() : [];
     el.innerHTML = `<div class="legend-block legend-marks">
-      <span><i class="legend-line" style="--kind-color:var(--${state.mapOn ? CHECK_TOKEN : `${kindToken(current().kind)}-fill`})" aria-hidden="true"></i>${esc(twin ? (v === 'aligned' ? L('เส้นที่จัดตามถนนแล้ว', 'Line aligned to the roads') : L('เส้นร่างเดิม', 'Line as drafted')) : L('เส้นร่าง', 'Drafted line'))}</span>
+      <span><i class="legend-line" style="--kind-color:var(--${mapShown() ? CHECK_TOKEN : `${kindToken(current().kind)}-fill`})" aria-hidden="true"></i>${esc(twin ? (v === 'aligned' ? L('เส้นที่จัดตามถนนแล้ว', 'Line aligned to the roads') : L('เส้นร่างเดิม', 'Line as drafted')) : L('เส้นร่าง', 'Drafted line'))}</span>
       ${twin ? `<span><i class="legend-dash" aria-hidden="true"></i>${esc(v === 'aligned' ? L('ร่างเดิม', 'As drafted') : L('หลังจัดตามถนน', 'After aligning'))}</span>` : ''}
-      ${state.mapOn ? `<span><i class="legend-ink" aria-hidden="true"></i>${esc(L('หมึกบนแผนที่ราชกิจจาฯ', 'Ink of the gazette map'))}</span>` : ''}
+      ${mapShown() ? `<span><i class="legend-ink" aria-hidden="true"></i>${esc(L('หมึกบนแผนที่ราชกิจจาฯ', 'Ink of the gazette map'))}</span>` : ''}
       ${state.roadsOn ? `<span><i class="legend-road" aria-hidden="true"></i>${esc(L('ถนนปัจจุบัน (OSM)', 'Today’s roads (OSM)'))}</span>` : ''}
-      ${!state.mapOn && rowOf(current())?.roads?.length ? `<span><i class="legend-highway" aria-hidden="true"></i>${esc(L('ทางหลวงที่นับรถ คัน/วัน', 'Counted highway, vehicles/day'))}</span>` : ''}
+      ${!mapShown() && rowOf(current())?.roads?.length ? `<span><i class="legend-highway" aria-hidden="true"></i>${esc(L('ทางหลวงที่นับรถ คัน/วัน', 'Counted highway, vehicles/day'))}</span>` : ''}
       ${frames.some(p => !p.missed) ? `<span><i class="legend-frame" aria-hidden="true"></i>${esc(L('แขวงหรือตำบลที่ระบุ', 'Subdistrict named'))}</span>` : ''}
       ${frames.some(p => p.missed) ? `<span><i class="legend-frame is-missed" aria-hidden="true"></i>${esc(L('ระบุ แต่เส้นยังไม่ถึง', 'Named, not reached'))}</span>` : ''}
       ${pts.some(c => c[4]) ? `<span><i class="legend-point is-held" aria-hidden="true"></i>${esc(L('จุดตรวจ', 'Check point'))}</span>` : ''}
@@ -658,7 +662,7 @@ function updateSpatialLayers() {
   state.roadsNow?.setVisible(Boolean(line) && state.roadsOn);
   state.frames?.set(line && state.placesOn ? currentPlaces() : []);
   state.checkPoints?.set(line && state.version === 'draft' || (line && !line.aligned) ? state.checks?.[line.id] : []);
-  if (line && state.mapOn) state.overlay?.show({key: line.id, sheets: line.sheets, version: versionOf(line, state.version), opacity: state.opacity, dark: theme() === 'dark'});
+  if (line && mapShown()) state.overlay?.show({key: line.id, sheets: line.sheets, version: versionOf(line, state.version), opacity: state.opacity, dark: theme() === 'dark'});
   else state.overlay?.hide();
   // The highways a zone meets, with their counts: hidden while the printed map is on, which needs the ground clear.
   const roads = open && !checking() && state.highways?.length ? (rowOf(open)?.roads || []).map(([i, distance, lng, lat]) => ({h: state.ways[i], distance, lng, lat, paths: linesOf(state.highways[state.ways[i].index])})) : [];
@@ -672,7 +676,7 @@ function updateSpatialLayers() {
     state.scene.setScale({zoom: map.getZoom(), latitude: map.getCenter().lat});
   }
   // Buildings stand around the first finding; around an open decree only when its printed map is off (they would hide it).
-  const anchors = open ? (line && !state.mapOn ? [pointOf(line, state.version)] : []) : leadDecrees().slice(0, 3).map(d => pointOf(lineOf(d), state.version));
+  const anchors = open ? (line && !mapShown() ? [pointOf(line, state.version)] : []) : leadDecrees().slice(0, 3).map(d => pointOf(lineOf(d), state.version));
   state.massing?.update({regions: state.view3d ? anchors.map(p => circleRing(p)) : [], hosts: [], anchors, enabled: true, city: state.view3d && !checking(), zoom: map.getZoom(), latitude: map.getCenter().lat})?.catch(e => console.warn('Massing', e));
   state.pins?.layout();
 }
@@ -709,7 +713,7 @@ function renderMapStatus() {
   const loud = loudRoads();
   let text = loud ? L(`ถนนใหม่ที่กำลังมา ${num(loud.size)} จาก ${num(state.drawn.length)} เส้นบนแผนที่`, `${num(loud.size)} new roads on the way, of ${num(state.drawn.length)} lines on the map`)
     : L(`${num(state.drawn.length)} เส้นบนแผนที่ จาก ${num(state.scope.length)} ฉบับ`, `${num(state.drawn.length)} lines on the map of ${num(state.scope.length)} decrees`);
-  if (line && state.mapOn) {
+  if (line && mapShown()) {
     if (s.failed) text = L('โหลดแผนที่ราชกิจจาฯ ไม่สำเร็จ ลองเลื่อนแผนที่เพื่อโหลดใหม่', 'The gazette map did not load; move the map to try again');
     else if (s.loading) text = L('กำลังวางแผนที่ราชกิจจาฯ…', 'Laying the gazette map…');
     else if (!s.shown) text = L('ซูมเข้า หรือเลือกแผ่นในแผงข้อมูล เพื่อดูแผนที่ราชกิจจาฯ', 'Zoom in, or choose a sheet in the panel, to see the gazette map');

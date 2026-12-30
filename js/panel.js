@@ -23,7 +23,9 @@ export const termPill = d => `<span class="status-pill tone-${TERM_TONE[d.term]}
 const kindName = (id, kinds) => { const k = kinds.get(id); return k ? L(k.th, k.en) : ''; };
 const agencyName = (id, agencies) => { const a = agencies.get(id); return a ? L(a.th, a.en) : ''; };
 /** The page of the gazette PDF a line was read from (its first map page). */
-export const pdfHref = (d, line) => (d.pdf ? `${d.pdf}${line?.sheets?.[0]?.page ? `#page=${line.sheets[0].page}` : ''}` : '');
+/** The page of the gazette's file that holds the map: of its first sheet, or the one read when the line has no sheet here. */
+export const mapPage = line => line?.sheets?.[0]?.page || (line && /^\d+$/.test(line.pdf || '') ? Number(line.pdf) : 0);
+export const pdfHref = (d, line) => (d.pdf ? `${d.pdf}${mapPage(line) ? `#page=${mapPage(line)}` : ''}` : '');
 
 /* ---------- overview ---------- */
 
@@ -63,12 +65,13 @@ const shortSection = ({short}) => (short.only && short.count ? `<section class="
   <ol class="decree-list">${short.list.map(({d, line, named, reached}) => decreeRow(d, line, {sub: d.provinces.map(provinceName).join(' · '), value: `<b class="data-number">${num(reached)}/${num(named)}</b>`})).join('')}</ol></section>` : '');
 
 function checkSection({yard, far, short}) {
-  const g = yard.grid, a = yard.aligned, b = yard.bearing;
-  const rows = [['grid', g.median, g.over100, g.read], ['aligned', a.median, a.over100, a.tested], ['roads', yard.points.median, yard.points.over100, yard.points.read], ['bearing', b.median, b.over100, b.read], ['agency', yard.agency.median, yard.agency.over100, yard.agency.read]];
+  const g = yard.grid, a = yard.aligned, b = yard.bearing, w = yard.match;
+  const rows = [['grid', g.median, g.over100, g.read], ['aligned', a.median, a.over100, a.tested], ['roads', yard.points.median, yard.points.over100, yard.points.read], ['bearing', b.median, b.over100, b.read], ...(w ? [['match', w.median, w.over100, w.read]] : []), ['agency', yard.agency.median, yard.agency.over100, yard.agency.read]];
   return `<section class="panel-section" aria-labelledby="check-title"><div class="section-heading"><h3 id="check-title">${L('เส้นร่างวางตรงแค่ไหน', 'How well the drafts are placed')}</h3><span class="hint">${L(`ค่ากลาง · เกิน ${LOOK_M} ม.`, `median · over ${LOOK_M} m`)}</span></div>
     <ul class="method-list">${rows.map(([k, m, over, n]) => `<li>${readChip(m)}<span>${esc(methodName(k))}</span><b class="data-number">${esc(metresText(m))}</b><b class="data-number is-second">${num(Math.round((over / n) * 100))}%</b></li>`).join('')}</ul>
     <p class="subtle">${esc(L(`แผนที่ที่วางด้วยตารางพิกัดที่พิมพ์ห่างถนนเกิน ${LOOK_M} ม. ${num(g.over100)} จาก ${num(g.read)} แผ่น เมื่อจัดทั้งแผ่นตามถนนแล้ว ${num(a.tested)} แผ่นที่ทดสอบไม่เกิน ${LOOK_M} ม.`, `${num(g.over100)} of ${num(g.read)} sheets placed by their printed grid sit over ${LOOK_M} m from the roads. After aligning the whole sheet to the roads, none of the ${num(a.tested)} sheets tested does.`))}</p>
     <p class="subtle">${esc(L(`แผนที่เก่าที่ไม่มีตารางพิกัดใช้ทิศของถนนทั้งแผ่นแทน ทดลอง ${num(b.tried)} ฉบับ วางได้ ${num(b.decrees)} ฉบับ`, `Old maps without a grid are placed by the directions of their roads instead: ${num(b.decrees)} of the ${num(b.tried)} tried`))}</p>
+    ${w ? `<p class="subtle">${esc(L(`${num(w.decrees)} ฉบับที่เพิ่มล่าสุดใช้หลักฐานอย่างน้อยสองทางที่ชี้ที่เดียวกัน ยังไม่ได้นำแผนที่ต้นฉบับมาซ้อน`, `The ${num(w.decrees)} added last rest on at least two kinds of evidence that agree; their printed maps are not laid on the page yet`))}</p>` : ''}
     <button type="button" class="btn quiet" data-action="open-chart" data-id="method">${L('เทียบวิธีวางเส้นทุกแผ่น', 'Compare every sheet')}</button>
     ${short.checked && !short.only ? `<h4 class="subhead">${L('เส้นครอบคลุมพื้นที่ที่ พ.ร.ฎ. ระบุแค่ไหน', 'Do the lines cover the places named')}</h4>
     <div class="cover-track" role="img" aria-label="${esc(L(`ไปถึงทุกแห่ง ${num(short.checked - short.count)} จาก ${num(short.checked)} ฉบับ`, `${num(short.checked - short.count)} of ${num(short.checked)} reach every place`))}"><i style="width:${(((short.checked - short.count) / short.checked) * 100).toFixed(1)}%"></i></div>
@@ -144,6 +147,7 @@ function reachHtml(d, line, v, {places, placesOn}) {
 
 /** A line placed by the directions of the roads: how far today's road in the zone sits from its middle, before and after that road helped. */
 export function zoneSentence(line) {
+  if (Number.isFinite(line.zone.margin)) return L(`เขตกว้าง ถนนที่ผ่านจึงบอกความคลาดไม่ได้ ใช้ขนาดจุดบนแผนที่ต้นฉบับแทน ราว ${metresText(line.zone.margin)}`, `A wide zone: a road in it cannot tell how far off the line is, so the size of a dot on the printed map is used, about ${metresText(line.zone.margin)}`);
   if (!Number.isFinite(line.read)) return L('ยังไม่มีถนนปัจจุบันวิ่งไปตามเขตนี้ จึงยังวัดระยะห่างไม่ได้', 'No road of today runs along this zone yet, so the distance cannot be measured');
   const was = metresText(line.read);
   return line.zone.used ? L(`ถนนปัจจุบันวิ่งไปตามเขต ห่างกึ่งกลางเขต ${metresText(line.zone.after)} (ห่าง ${was} ก่อนใช้ถนนนี้ช่วยจัด)`, `Today’s road runs along the zone, ${metresText(line.zone.after)} from its middle (${was} before that road helped the fit)`)
@@ -151,7 +155,11 @@ export function zoneSentence(line) {
 }
 /** Who accepted the place of such a line. */
 const acceptedBy = z => ({program: L(`โปรแกรมรับเอง ตรงกับถนนมากกว่าจุดรองลงมา ${dec(z.lead)} เท่า`, `The program: ${dec(z.lead)} times the match of the next best place`),
-  eye: L('โปรแกรมเสนอ แล้วยืนยันด้วยตา', 'Proposed by the program, confirmed by eye'), hand: L('วางด้วยมือจากถนนที่ระบุได้บนแผนที่', 'By hand, on roads that can be named on the map')}[z.by]);
+  eye: L('โปรแกรมเสนอ แล้วยืนยันด้วยตา', 'Proposed by the program, confirmed by eye'), hand: L('วางด้วยมือจากถนนที่ระบุได้บนแผนที่', 'By hand, on roads that can be named on the map'),
+  look: L('โปรแกรมเสนอ แล้ว AI เทียบภาพ ยังไม่มีคนตรวจซ้ำ', 'Proposed by the program and compared on the pictures by AI; no person has checked it yet'), junctions: L('วางจากทางแยกที่มีชื่อถนนตรงกันทั้งสองแผนที่', 'On junctions whose road names agree on both maps')}[z.by]);
+/** What agrees with the place of a line, in words (zone.seen, scripts/add-lines.py). */
+const SEEN_TEXT = {road: ['ถนนในเขต', 'the road in the zone'], names: ['ชื่อบนแผนที่', 'printed names'], tambon: ['ตำบลบนแผนที่', 'printed subdistricts'], degrees: ['พิกัดที่พิมพ์', 'printed coordinates'], water: ['แม่น้ำและคลอง', 'rivers and canals'], junctions: ['ทางแยก', 'junctions'],
+  named: ['พื้นที่ที่ พ.ร.ฎ. ระบุ', 'the places the decree names'], twin: ['ฉบับที่ประกาศซ้ำเขตเดิม', 'another decree of the same zone'], margin: ['ชัดกว่าจุดรองลงมา', 'clearer than the next best place']};
 
 function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetIndex, places, placesOn}) {
   const v = versionOf(line, version), multi = line.sheets.length > 1, reads = line.sheets.filter(s => Number.isFinite(s.read));
@@ -164,6 +172,7 @@ function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetInd
   const facts = [];
   facts.push([L('วิธีวางเส้น', 'Placed by'), esc(methodName(line.method))]);
   if (line.zone) facts.push([L('รับตำแหน่ง', 'Accepted by'), esc(acceptedBy(line.zone))]);
+  if (line.zone?.seen?.length) facts.push([L('หลักฐานที่ตรงกัน', 'What agrees'), esc(line.zone.seen.map(k => L(...SEEN_TEXT[k])).join(' · '))]);
   if (line.method === 'grid' && Number.isFinite(line.gridfit)) facts.push([L('อ่านตาราง', 'Grid reading'), esc(L(`คลาด ${metresText(line.gridfit)} จากตัวเลขที่พิมพ์`, `${metresText(line.gridfit)} from the printed figures`))]);
   if (held.length) facts.push([L('จุดตรวจ', 'Held-out points'), esc(L(`${num(held.length)} จุด ห่าง ${held.map(c => metresText(Math.round(c[5]))).join(' · ')}`, `${num(held.length)}: ${held.map(c => metresText(Math.round(c[5]))).join(' · ')} off`))]);
   if (fit.length) facts.push([L('จุดที่ใช้วาง', 'Points used'), esc(L(`${num(fit.length)} จุด`, num(fit.length)))]);
@@ -173,7 +182,8 @@ function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetInd
     ${line.partial ? `<p class="subtle">${esc(L('เส้นนี้ลอกมาเพียงบางช่วงของเขต ยังไม่ครบวง', 'This line follows only part of the zone’s outline so far'))}</p>` : ''}
     ${line.note ? `<p class="subtle">${esc(L(line.note[0], line.note[1]))}</p>` : ''}
     ${reachHtml(d, line, v, {places, placesOn})}
-    <label class="opacity"><span>${L('ความเข้มของแผนที่ต้นฉบับ', 'Printed map strength')}</span><input type="range" id="map-opacity" min="0" max="100" step="5" value="${Math.round(opacity * 100)}"${mapOn ? '' : ' disabled'}></label>
+    ${line.sheets.length ? `<label class="opacity"><span>${L('ความเข้มของแผนที่ต้นฉบับ', 'Printed map strength')}</span><input type="range" id="map-opacity" min="0" max="100" step="5" value="${Math.round(opacity * 100)}"${mapOn ? '' : ' disabled'}></label>`
+      : `<p class="subtle">${esc(L('แผนที่ท้าย พ.ร.ฎ. ของฉบับนี้ยังไม่ได้นำมาซ้อนบนหน้านี้', 'The printed map of this decree is not laid on this page yet'))}${d.pdf ? ` · ${link(pdfHref(d, line), L(`เปิดเทียบในราชกิจจานุเบกษา หน้า ${mapPage(line)}`, `compare it in the Royal Gazette, page ${mapPage(line)}`))}` : ''}</p>`}
     <dl class="facts">${facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl>
     ${multi ? `<details class="sheet-fold" open><summary>${esc(L(`ทีละแผ่น (${num(line.sheets.length)})`, `Sheet by sheet (${num(line.sheets.length)})`))}</summary><ol class="sheet-list">${line.sheets.map(s => `<li><button type="button" class="sheet-row" data-action="sheet" data-id="${s.index}" aria-pressed="${sheetIndex === s.index}">${readChip(s.read)}<span>${esc(L(`หน้า ${s.page}`, `Page ${s.page}`))}</span><b class="data-number">${Number.isFinite(s.read) ? esc(metresText(s.read)) : esc(L('วัดไม่ได้', 'not readable'))}</b></button></li>`).join('')}</ol></details>` : ''}</section>`;
 }
@@ -197,10 +207,10 @@ export function renderDecree(d, m) {
       ${nameHtml(d.name, 'h2')}
       <div class="store-status">${termPill(d)}</div>
       ${note ? `<p class="subtle">${esc(note)}</p>` : ''}
-      <div class="detail-actions">${d.pdf ? link(pdfHref(d, line), L(`เปิดราชกิจจานุเบกษา${line?.sheets?.[0]?.page ? ` หน้า ${line.sheets[0].page}` : ''}`, `Open the Royal Gazette${line?.sheets?.[0]?.page ? `, page ${line.sheets[0].page}` : ''}`), 'btn primary') : `<span class="hint">${esc(L(`ยังไม่มีลิงก์ตรง ค้นในเว็บราชกิจจานุเบกษาด้วย ${d.cite}`, `No direct link yet; search the Royal Gazette for ${d.cite}`))}</span>`}</div>
+      <div class="detail-actions">${d.pdf ? link(pdfHref(d, line), L(`เปิดราชกิจจานุเบกษา${mapPage(line) ? ` หน้า ${mapPage(line)}` : ''}`, `Open the Royal Gazette${mapPage(line) ? `, page ${mapPage(line)}` : ''}`), 'btn primary') : `<span class="hint">${esc(L(`ยังไม่มีลิงก์ตรง ค้นในเว็บราชกิจจานุเบกษาด้วย ${d.cite}`, `No direct link yet; search the Royal Gazette for ${d.cite}`))}</span>`}</div>
     </header>
     ${m.outlook ? outlookHtml(d, m.outlook) : ''}
-    ${line ? `<details class="fold"${m.mapOn ? ' open' : ''}><summary><span>${L('เส้นนี้แม่นแค่ไหน', 'How accurate this line is')}</span><small>${esc(line.partial ? L('ลอกมาบางช่วง', 'part of the zone only') : L(`คลาดได้ราว ${metresText(lineMargin(line, m.version))}`, `may be off by about ${metresText(lineMargin(line, m.version))}`))}</small></summary><button type="button" class="btn quiet" data-action="toggle-map" aria-pressed="${Boolean(m.mapOn)}">${m.mapOn ? L('ซ่อนแผนที่ราชกิจจาฯ', 'Hide the gazette map') : L('วางแผนที่ราชกิจจาฯ เทียบ', 'Lay the gazette map under it')}</button>${checkBlock(d, line, m)}</details>` : `<section class="check-card is-empty"><h3>${L('ยังไม่มีเส้นของฉบับนี้บนแผนที่', 'No line for this decree yet')}</h3><p class="subtle">${esc(L('ยังประเมินพื้นที่นี้จากแผนที่ในชุดข้อมูลนี้ไม่ได้ ให้เปิดแผนที่ท้าย พ.ร.ฎ. ในต้นฉบับ', 'This data cannot place it on the map yet; open the map annexed to the decree.'))}</p></section>`}
+    ${line ? `<details class="fold"${m.mapOn ? ' open' : ''}><summary><span>${L('เส้นนี้แม่นแค่ไหน', 'How accurate this line is')}</span><small>${esc(line.partial ? L('ลอกมาบางช่วง', 'part of the zone only') : L(`คลาดได้ราว ${metresText(lineMargin(line, m.version))}`, `may be off by about ${metresText(lineMargin(line, m.version))}`))}</small></summary>${line.sheets.length ? `<button type="button" class="btn quiet" data-action="toggle-map" aria-pressed="${Boolean(m.mapOn)}">${m.mapOn ? L('ซ่อนแผนที่ราชกิจจาฯ', 'Hide the gazette map') : L('วางแผนที่ราชกิจจาฯ เทียบ', 'Lay the gazette map under it')}</button>` : ''}${checkBlock(d, line, m)}</details>` : `<section class="check-card is-empty"><h3>${L('ยังไม่มีเส้นของฉบับนี้บนแผนที่', 'No line for this decree yet')}</h3><p class="subtle">${esc(L('ยังประเมินพื้นที่นี้จากแผนที่ในชุดข้อมูลนี้ไม่ได้ ให้เปิดแผนที่ท้าย พ.ร.ฎ. ในต้นฉบับ', 'This data cannot place it on the map yet; open the map annexed to the decree.'))}</p></section>`}
     <dl class="facts">${facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl>
     ${d.title ? `<details class="sources"><summary>${L('ชื่อเต็มในราชกิจจานุเบกษา', 'Full title in the gazette')}</summary>${nameHtml(d.title, 'p', 'class="full-title"')}</details>` : ''}
     ${limitsHtml()}</article>`;

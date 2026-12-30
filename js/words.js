@@ -54,6 +54,7 @@ export const METHOD_TEXT = Object.freeze({
   grid: ['ตารางพิกัดที่พิมพ์บนแผนที่', 'Grid printed on the map'],
   roads: ['เทียบทางแยกกับถนนปัจจุบัน', 'Crossings matched to today’s roads'],
   bearing: ['เทียบทิศของถนนทั้งแผ่น', 'Directions of all its roads matched'],
+  match: ['เทียบถนน แม่น้ำ ชื่อ และพิกัดบนแผนที่', 'Roads, rivers, names and grid figures matched'],
   aligned: ['ตารางพิกัด แล้วจัดทั้งแผ่นตามถนน', 'Printed grid, then the whole sheet aligned to the roads'],
 });
 export const methodName = m => L(...(METHOD_TEXT[m] || ['—', '—']));
