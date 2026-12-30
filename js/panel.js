@@ -5,8 +5,10 @@
  * province · kind · term · method · back · prev · next · version · sheet · toggle-map · toggle-roads · toggle-places ·
  * open-chart · open-table · clear-filter.
  *
- * The overview opens on what the reader's role needs first: the roads that are coming for whoever opens branches, the terms
- * for whoever buys, lends or answers for land (js/ahead-panel.js). How well the lines are placed folds away below.
+ * The overview opens on what the reader's role needs first, and each role has a finding and a list of its own (js/topics.js):
+ * the roads that are coming for whoever opens branches, the terms still running for whoever buys land, what may come back for
+ * a lender, the districts named for whoever answers for one. An open decree begins with that reader's suggestions. How well
+ * the lines are placed folds away below.
  *
  * Copy: short, Thai first, in words a non-technical reader uses. A survey zone (เขตสำรวจ) is never called the land that was
  * expropriated, a drafted line is never called the legal boundary, and a term that has run out is a date, not a status.
@@ -15,7 +17,8 @@
 import {L, esc, num, dec, dateText, provinceName, metresText, methodName, termName, termSentence, TERM_TONE, kindSwatch, nameHtml, link, plural} from './words.js';
 import {readColor} from './scales.js';
 import {daysBetween, heading, versionOf, reachOf, distanceOf, LOOK_M, REACH_M} from './model.js';
-import {leadHtml, comingSection, workSection, yearsSection, bypassSection, renewText, outlookHtml} from './ahead-panel.js';
+import {leadHtml, comingSection, workSection, yearsSection, bypassSection, renewText, outlookHtml, checklistHtml, decreeContext} from './ahead-panel.js';
+import {bankLead, localLead, districtSection, zonesByWho, pastSection, whoHtml, gainHtml, doneHtml} from './impact-panel.js';
 import {lineMargin} from './ahead.js';
 
 const readChip = m => { const c = readColor(m); return c ? `<i class="read-chip" style="background:${c.fill}" aria-hidden="true"></i>` : '<i class="read-chip is-none" aria-hidden="true"></i>'; };
@@ -29,7 +32,7 @@ export const pdfHref = (d, line) => (d.pdf ? `${d.pdf}${mapPage(line) ? `#page=$
 
 /* ---------- overview ---------- */
 
-function firstFinding({finding, total, today, filtered, place, short, role, ahead, coming = [], highways}) {
+function firstFinding({finding, total, today, filtered, place, short, role, ahead, coming = [], highways, topic = null, impact = null}) {
   if (!total) return `<section class="aha"><h2>${esc(L('ค้นไม่พบเอกสารตามเงื่อนไขนี้ในชุดข้อมูลที่ตรวจได้', 'No document in this data matches the filter'))}</h2>
     <div class="aha-actions"><button type="button" class="btn" data-action="clear-filter" data-id="all">${L('ล้างตัวกรอง', 'Clear the filter')}</button></div></section>`;
   // The reader asked for the lines that fall short: that is the finding of this view, not the terms.
@@ -37,6 +40,8 @@ function firstFinding({finding, total, today, filtered, place, short, role, ahea
     <h2><span class="aha-number data-number">${num(short.count)}</span><span class="aha-headline">${esc(L(`พ.ร.ฎ. ที่เส้นยังไปไม่ถึงแขวงหรือตำบลที่ระบุครบ`, `${plural(short.count, 'decree', 'decrees')} whose line misses a subdistrict it names`))}</span></h2>
     <p class="aha-copy">${esc(L('เส้นอาจลอกมาไม่ครบหรือวางผิดที่ เปิดทีละฉบับเพื่อดูกรอบที่ขาด', 'The line may be traced only in part, or placed elsewhere. Open one to see the frames it misses.'))}</p></section>`;
   if (role === 'branch' && ahead && coming.length) return leadHtml({ahead, list: coming, place, filtered, highways});
+  if (role === 'bank' && ahead && topic) return bankLead({topic, ahead, impact, place, today});
+  if (role === 'local' && topic) return localLead({topic, impact, place, today});
   const where = place ? L(`ใน${place}`, `in ${place}`) : filtered ? L('ในตัวกรองนี้', 'in this filter') : '';
   if (!finding.count) return `<section class="aha"><p class="eyebrow">${L('ในมุมมองนี้', 'IN THIS VIEW')}</p>
     <h2><span class="aha-number data-number">${num(total)}</span><span class="aha-headline">${esc(L(`พ.ร.ฎ. ที่พบ${where}`, `${plural(total, 'decree', 'decrees')} found ${where}`))}</span></h2>
@@ -102,11 +107,12 @@ export function sourcesHtml(meta, ahead = null) {
 }
 export const limitsHtml = () => `<p class="limits">${esc(L('เส้นบนแผนที่ถอดจากภาพแผนที่ท้าย พ.ร.ฎ. เพื่อให้ตรวจ ไม่ใช่แนวเขตตามกฎหมาย และเขตสำรวจไม่ใช่ที่ดินที่ถูกเวนคืนจริง ให้ยืนยันกับหน่วยงานก่อนตัดสินใจเรื่องที่ดิน', 'Lines were read from the maps annexed to the decrees, for checking. They are not the legal boundary, and a survey zone is not the land actually taken. Confirm with the agency before deciding about land.'))}</p>`;
 
-/** m: {finding, total, drawn, today, filtered, place, yard, far, short: {only, checked, count, list}, kinds, kindCounts, selectedKind, provinces, selectedProvince, meta, role, ahead, coming, highways} */
+/** m: {finding, total, drawn, today, filtered, place, yard, far, short: {only, checked, count, list}, kinds, kindCounts, selectedKind, provinces, selectedProvince, meta, role, ahead, coming, highways, topic, impact, sort, rowOf} */
 export function renderOverview(m) {
   if (!m.total) return firstFinding(m);
   const coming = m.ahead ? comingSection({list: m.coming, highways: m.highways, today: m.today}) : '', years = m.ahead ? yearsSection(m.ahead) : '', work = m.ahead ? workSection(m.ahead.contracts) : '', bypass = m.ahead ? bypassSection(m.ahead.cases, m.ahead.traffic.years) : '', due = dueSection(m);
-  const first = m.short.only ? shortSection(m) + due : {branch: coming + work + bypass + years + due, land: due + coming + work + years, bank: due + coming + work + years, local: due + coming + work}[m.role] ?? due + coming;
+  const who = zonesByWho(m), named = m.role === 'local' && m.topic ? districtSection(m) : '';
+  const first = m.short.only ? shortSection(m) + due : {branch: coming + pastSection(m.impact) + work + bypass + years + due, land: who + due + coming + work, bank: who + due, local: named + who + due}[m.role] ?? due + coming;
   return firstFinding(m) + first + kindSection(m) + provinceSection(m) + coverageSection(m)
     + `<details class="fold"${m.short.only ? ' open' : ''}><summary>${L('เส้นบนแผนที่แม่นแค่ไหน', 'How accurate the lines are')}</summary>${checkSection(m)}</details>` + limitsHtml() + sourcesHtml(m.meta, m.ahead);
 }
@@ -188,7 +194,9 @@ function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetInd
     ${multi ? `<details class="sheet-fold" open><summary>${esc(L(`ทีละแผ่น (${num(line.sheets.length)})`, `Sheet by sheet (${num(line.sheets.length)})`))}</summary><ol class="sheet-list">${line.sheets.map(s => `<li><button type="button" class="sheet-row" data-action="sheet" data-id="${s.index}" aria-pressed="${sheetIndex === s.index}">${readChip(s.read)}<span>${esc(L(`หน้า ${s.page}`, `Page ${s.page}`))}</span><b class="data-number">${Number.isFinite(s.read) ? esc(metresText(s.read)) : esc(L('วัดไม่ได้', 'not readable'))}</b></button></li>`).join('')}</ol></details>` : ''}</section>`;
 }
 
-/** m: {line, today, kinds, agencies, review, version, mapOn, proof, roadsOn, opacity, checks, places, placesOn, position, count, sheetIndex, outlook, backTo} */
+/** What an open decree says after the suggestions, in the order each reader needs it. */
+const ORDER = Object.freeze({branch: ['gain', 'outlook', 'who'], land: ['who', 'outlook', 'gain'], bank: ['who', 'outlook'], local: ['who', 'outlook']});
+/** m: {line, today, kinds, agencies, review, version, mapOn, proof, roadsOn, opacity, checks, places, placesOn, position, count, sheetIndex, outlook, impact: {impact, places, group, junction} | null, role, backTo} */
 export function renderDecree(d, m) {
   const {line, today, kinds, agencies, review} = m;
   const facts = [];
@@ -209,7 +217,8 @@ export function renderDecree(d, m) {
       ${note ? `<p class="subtle">${esc(note)}</p>` : ''}
       <div class="detail-actions">${d.pdf ? link(pdfHref(d, line), L(`เปิดราชกิจจานุเบกษา${mapPage(line) ? ` หน้า ${mapPage(line)}` : ''}`, `Open the Royal Gazette${mapPage(line) ? `, page ${mapPage(line)}` : ''}`), 'btn primary') : `<span class="hint">${esc(L(`ยังไม่มีลิงก์ตรง ค้นในเว็บราชกิจจานุเบกษาด้วย ${d.cite}`, `No direct link yet; search the Royal Gazette for ${d.cite}`))}</span>`}</div>
     </header>
-    ${m.outlook ? outlookHtml(d, m.outlook) : ''}
+    ${m.outlook ? checklistHtml(m.role, decreeContext(d, m.outlook)) : ''}
+    ${ORDER[m.role].map(k => ({outlook: () => (m.outlook ? outlookHtml(d, m.outlook) : ''), who: () => (m.impact ? whoHtml(d, {...m.impact, line, role: m.role, version: m.version}) : ''), gain: () => (m.impact ? gainHtml(d, {...m.impact, row: m.outlook?.row, highways: m.outlook?.highways}) + doneHtml(d, {...m.impact, row: m.outlook?.row}) : '')})[k]()).join('')}
     ${line ? `<details class="fold" data-fold="proof"${m.mapOn || m.proof ? ' open' : ''}><summary><span>${L('เส้นนี้แม่นแค่ไหน', 'How accurate this line is')}</span><small>${esc(line.partial ? L('ลอกมาบางช่วง', 'part of the zone only') : L(`คลาดได้ราว ${metresText(lineMargin(line, m.version))}`, `may be off by about ${metresText(lineMargin(line, m.version))}`))}</small></summary>${line.sheets.length ? `<button type="button" class="btn quiet" data-action="toggle-map" aria-pressed="${Boolean(m.mapOn)}">${m.mapOn ? L('ซ่อนแผนที่ราชกิจจาฯ', 'Hide the gazette map') : L('วางแผนที่ราชกิจจาฯ เทียบ', 'Lay the gazette map under it')}</button>` : ''}${checkBlock(d, line, m)}</details>` : `<section class="check-card is-empty"><h3>${L('ยังไม่มีเส้นของฉบับนี้บนแผนที่', 'No line for this decree yet')}</h3><p class="subtle">${esc(L('ยังประเมินพื้นที่นี้จากแผนที่ในชุดข้อมูลนี้ไม่ได้ ให้เปิดแผนที่ท้าย พ.ร.ฎ. ในต้นฉบับ', 'This data cannot place it on the map yet; open the map annexed to the decree.'))}</p></section>`}
     <dl class="facts">${facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl>
     ${d.title ? `<details class="sources"><summary>${L('ชื่อเต็มในราชกิจจานุเบกษา', 'Full title in the gazette')}</summary>${nameHtml(d.title, 'p', 'class="full-title"')}</details>` : ''}

@@ -5,7 +5,7 @@
  * Copy: a share is always written as “18 จาก 21 เขต”, never as a bare percentage; a date of an agency is called the
  * agency's and stands before the day to allow for (“เผื่อถึง”), which is the page's reckoning; a projection is called
  * ประมาณการ and carries its range; what the reader may do is a suggestion under its own
- * heading, apart from what was measured. Actions here: role · decree · open-chart · pick-point · clear-point · copy-summary.
+ * heading, named for the reader, apart from what was measured. Actions here: role · decree · open-chart · pick-point · clear-point · copy-summary.
  */
 import {L, EN, esc, num, dec, dateText, yearText, provinceName, metresText, termName, kindSwatch, nameHtml, link, plural} from './words.js';
 import {roadState, chanceOf, quietChance, countAhead, changeSince, pointText, allowance, lastDay, FAR_YEARS, ROLES} from './ahead.js';
@@ -28,7 +28,8 @@ const perDay = L('คัน/วัน', 'vehicles/day');
 export const roadName = h => L(`ทล.${h.number}`, `Hwy ${h.number}`);
 const round3 = n => { const p = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 2); return Math.round(n / p) * p; };
 
-export const rolesHtml = role => `<div class="role-switch" role="group" aria-label="${esc(L('ดูในฐานะ', 'Reading as'))}">${ROLES.map(r => `<button type="button" class="role-button" data-action="role" data-id="${r}" aria-pressed="${r === role}">${esc(L(...ROLE_TEXT[r]))}</button>`).join('')}</div>`;
+/** The four readers, with the question of the one chosen and its answer under them, so a press shows at once what changed. */
+export const rolesHtml = (role, answer = '') => `<div class="role-switch" role="group" aria-label="${esc(L('ดูในฐานะ', 'Reading as'))}">${ROLES.map(r => `<button type="button" class="role-button" data-action="role" data-id="${r}" aria-pressed="${r === role}">${esc(L(...ROLE_TEXT[r]))}</button>`).join('')}</div>${answer}`;
 
 /* ---------- small marks ---------- */
 
@@ -221,16 +222,23 @@ export function checklist(role, {state, end = '', term = '', verdict = '', nearb
   }
   return out;
 }
+const BEFORE = Object.freeze({
+  branch: ['ก่อนเซ็นเช่า', 'Before you sign the lease'], land: ['ก่อนซื้อ', 'Before you buy'],
+  bank: ['ก่อนรับเป็นหลักประกัน', 'Before you take it as collateral'], local: ['ก่อนตอบเจ้าของที่ดิน', 'Before you answer land owners'],
+});
+/** The suggestions of one reader, each a line of its own; the reason is one press away. */
 export function checklistHtml(role, ctx) {
   const items = checklist(role, ctx);
-  return `<section class="before-sign"><div class="section-heading"><h3>${L('ข้อเสนอก่อนเซ็น', 'Before you sign')}</h3><span class="hint">${esc(L(...ROLE_TEXT[role]))}</span></div><ol class="sign-list">${items.map(([a, b]) => `<li><strong>${esc(a)}</strong><span>${esc(b)}</span></li>`).join('')}</ol></section>`;
+  return `<section class="before-sign"><div class="section-heading"><h3>${esc(L(...BEFORE[role]))}</h3><span class="hint">${L('ข้อเสนอ', 'suggestions')}</span></div><ol class="sign-list">${items.map(([a, b]) => `<li><details><summary>${esc(a)}</summary><p>${esc(b)}</p></details></li>`).join('')}</ol></section>`;
 }
+/** What the suggestions for one decree rest on. */
+export const decreeContext = (d, {row, ahead, today}) => ({state: roadState(row), end: d.end, term: d.term, allow: allowance(row?.project, ahead.contracts), plan: farPlan(row?.project, today)});
 
 /** The plan's budget years when they begin too far on to act on now. */
 const farPlan = (project, today) => (project?.plan && project.stage !== 'build' && project.plan[0] > Number(today.slice(0, 4)) + FAR_YEARS ? project.plan : null);
 /** The look ahead of one decree. m: {row, ahead, today, highways, highwayMeta, people: [{name, data}], role, decreeOf} */
 export function outlookHtml(d, m) {
-  const {row, ahead, today, highways, highwayMeta, people = [], role, linkOf} = m, state = roadState(row), facts = [], due = dueText(row?.project, today), allow = allowance(row?.project, ahead.contracts), age = daysBetween(d.date, today) / 365.25;
+  const {row, ahead, today, highways, highwayMeta, people = [], linkOf} = m, state = roadState(row), facts = [], due = dueText(row?.project, today), allow = allowance(row?.project, ahead.contracts), age = daysBetween(d.date, today) / 365.25;
   if (state) {
     // What the map shows; where the agency has opened the road already, its word is enough and the map may lag.
     const opened = row.project?.stage === 'opened', share = row.today === undefined || opened ? '' : L(`แผนที่มีถนนแล้ว ${num(Math.round(row.today * 100))}% ของแนว`, `The map shows a road on ${num(Math.round(row.today * 100))}% of its length`);
@@ -250,7 +258,6 @@ export function outlookHtml(d, m) {
     ${roads ? `<h4 class="subhead">${L('รถบนทางหลวงรอบแนว', 'Traffic on the highways around it')}</h4>${roads}` : ''}
     ${people.length ? `<h4 class="subhead">${L('คนรอบแนวถึงปี 2573', 'People around it to 2030')}</h4><ul class="people">${people.map(p => peopleHtml(p.data, p.name)).join('')}</ul>` : ''}
     ${roads || people.length ? `<p class="hint">${esc(L('รถ: กรมทางหลวง จุดนับเดิมทุกปี ช่วงปีหน้ามาจากอดีต 8 ใน 10 จุด · คน: ทะเบียนราษฎร์ ไม่ใช่ผู้อยู่จริง', 'Traffic: Department of Highways, same point each year; the range held 8 in 10 points in the past · People: civil register, not residents counted on site'))}</p>` : ''}
-    ${checklistHtml(role, {state, end: d.end, term: d.term, allow, plan: farPlan(row?.project, today)})}
     <button type="button" class="btn quiet" data-action="copy-summary">${L('คัดลอกสรุป', 'Copy a summary')}</button></section>`;
 }
 
@@ -277,6 +284,7 @@ export function renderPoint(m) {
   return `<article class="decree point"><header class="detail-head"><div class="queue"><button type="button" class="btn quiet back" data-action="clear-point">${L('ภาพรวม', 'Overview')}</button></div>
       <p class="kind-line"><i class="point-mark" aria-hidden="true"></i><span class="data-number">${esc(pointText(r.point))}</span>${place ? `<span>${esc(place)}</span>` : ''}</p>
       <div class="verdict ${tone}"><h2>${esc(title)}</h2><p>${esc(sub)}</p></div></header>
+    ${checklistHtml(role, pointContext(m, lead))}
     ${zones ? `<section class="panel-section"><div class="section-heading"><h3>${L('เขตที่เกี่ยวกับจุดนี้', 'Zones at or near this point')}</h3><span class="hint">${esc(L('รัศมี 2 กม.', 'within 2 km'))}</span></div><ol class="decree-list">${zones}</ol></section>` : ''}
     <section class="panel-section"><div class="section-heading"><h3>${L('ฉบับที่ยังไม่มีเส้นในอำเภอนี้', 'Decrees here without a line')}</h3><span class="hint">${loading ? '' : esc(L(`${num(r.undrawn.length)} ฉบับ`, num(r.undrawn.length)))}</span></div>
       ${loading ? `<p class="subtle">${L('กำลังอ่านรายอำเภอ', 'Reading the district')}</p>` : undrawn ? `<ol class="decree-list">${undrawn}</ol>${r.undrawn.length > 5 ? `<p class="hint">${esc(L(`อีก ${num(r.undrawn.length - 5)} ฉบับ ค้นด้วยชื่ออำเภอ`, `${num(r.undrawn.length - 5)} more: search the district’s name`))}</p>` : ''}` : `<p class="subtle">${esc(L('ไม่พบฉบับที่ระบุอำเภอนี้นอกจากที่มีเส้นแล้ว', 'None found that names this district, apart from those drawn'))}</p>`}
@@ -284,7 +292,6 @@ export function renderPoint(m) {
     ${r.coming.length ? `<section class="panel-section"><div class="section-heading"><h3>${L('ถนนใหม่ที่กำลังมาในรัศมี 10 กม.', 'New roads on the way within 10 km')}</h3><span class="hint">${esc(L(`${num(r.coming.length)} สาย`, num(r.coming.length)))}</span></div><ol class="decree-list">${r.coming.slice(0, 4).map(x => comingRow(x, {today: m.today, away: metresText(x.distance)})).join('')}</ol></section>` : ''}
     ${r.roads.length ? `<section class="panel-section"><div class="section-heading"><h3>${L('ทางหลวงที่นับรถใกล้จุดนี้', 'Counted highways nearby')}</h3><span class="hint">${esc(L('รัศมี 5 กม.', 'within 5 km'))}</span></div>${roadsHtml(r.roads.map(x => [x.h, Math.round(x.distance)]), {highways, meta: highwayMeta, touch: false})}</section>` : ''}
     ${people ? `<section class="panel-section"><h3>${L('คนในอำเภอถึงปี 2573', 'People in the district to 2030')}</h3><ul class="people">${peopleHtml(people, place)}</ul><p class="hint">${esc(L('ทะเบียนราษฎร์ ไม่ใช่ผู้อยู่จริง', 'Civil register, not residents counted on site'))}</p></section>` : ''}
-    ${checklistHtml(role, pointContext(m, lead))}
     <button type="button" class="btn quiet" data-action="copy-summary">${L('คัดลอกสรุป', 'Copy a summary')}</button>
     ${m.limits || ''}</article>`;
 }
@@ -301,7 +308,7 @@ export function decreeSummary(d, m, url) {
   const c = row?.project?.stage === 'stopped' ? '' : allow ? allowWhy(allow) : chanceText(state, ahead.open, daysBetween(d.date, today) / 365.25);
   if (c) out.push(c);
   if (highways && row?.roads?.length) out.push(L('ถนนใหญ่ที่แนวนี้พบ', 'Busy roads it meets'), ...roadLines(row.roads.filter(r => r[1] === 0).map(([i, x]) => [highways[i], x]).filter(([h]) => h), highwayMeta));
-  out.push(L('ข้อเสนอก่อนเซ็น', 'Before you sign'), ...checklist(role, {state, end: d.end, term: d.term, allow, plan: farPlan(row?.project, today)}).map(([a, b]) => `- ${a} ${b}`));
+  out.push(...(m.who || []), L(...BEFORE[role]), ...checklist(role, {state, end: d.end, term: d.term, allow, plan: farPlan(row?.project, today)}).map(([a, b]) => `- ${a} ${b}`));
   out.push(L('เส้นเป็นเส้นร่าง ไม่ใช่แนวเขตตามกฎหมาย ยืนยันกับหน่วยงานก่อนตัดสินใจ', 'The line is a draft, not the legal boundary; confirm with the agency before deciding'), `${L('ข้อมูล ณ', 'As of')} ${dateText(today)} · ${url}`);
   return out.join('\n');
 }
@@ -311,7 +318,7 @@ export function pointSummary(m, url) {
   if (r.undrawn.length) out.push(L(`ในอำเภอนี้ยังมี ${num(r.undrawn.length)} ฉบับที่ไม่มีเส้น`, `${num(r.undrawn.length)} ${plural(r.undrawn.length, 'decree', 'decrees')} of this district have no line`));
   if (r.coming.length) out.push(L('ถนนใหม่ที่กำลังมาในรัศมี 10 กม.', 'New roads on the way within 10 km'), ...r.coming.slice(0, 4).map(x => ['- ' + roadLabel(x), metresText(x.distance), stateName(x.state), dueText(x.project, today)?.text, allowText(x.allow)].filter(Boolean).join(' · ')));
   if (r.roads.length) out.push(L('ทางหลวงใกล้จุดนี้', 'Highways nearby'), ...roadLines(r.roads.map(x => [x.h, Math.round(x.distance)]), highwayMeta));
-  out.push(L('ข้อเสนอก่อนเซ็น', 'Before you sign'), ...checklist(role, pointContext(m, lead)).map(([a, b]) => `- ${a} ${b}`));
+  out.push(L(...BEFORE[role]), ...checklist(role, pointContext(m, lead)).map(([a, b]) => `- ${a} ${b}`));
   out.push(L('เส้นเป็นเส้นร่าง ไม่ใช่แนวเขตตามกฎหมาย ยืนยันกับหน่วยงานก่อนตัดสินใจ', 'The line is a draft, not the legal boundary; confirm with the agency before deciding'), `${L('ข้อมูล ณ', 'As of')} ${dateText(today)} · ${url}`);
   return out.join('\n');
 }

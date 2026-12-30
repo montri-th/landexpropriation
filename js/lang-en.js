@@ -88,6 +88,7 @@ export default {
     'ยกเลิก': 'Cancel',
     'กี่ปีถึงมีถนน': 'Years to a road',
     'กำลังมา': 'On the way',
+    'ธุรกิจหลังถนนเปิด': 'Business after a road',
     'รถบนทางหลวง': 'Highway traffic',
     'เช็กที่ดิน': 'Check a plot',
     'วางพิกัดของแปลง หรือกด “แตะเลือกบนแผนที่” หน้าเว็บบอกว่าอยู่ในเขต ริมเขต หรือห่างเท่าไร พร้อมฉบับในอำเภอเดียวกันที่ยังไม่มีเส้น ทางหลวงที่นับรถ และคนในอำเภอถึงปี 2573': 'Paste the plot’s coordinates or press “Pick on the map”. The page says whether it is inside a zone, at its edge or how far off, with the decrees of the same district that have no line yet, counted highways, and the district’s people to 2030',

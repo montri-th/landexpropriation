@@ -103,6 +103,14 @@ export function roadsNotThere(decrees, rowOf, today, newer = () => null, contrac
 }
 /** The new roads on their way: being built, or waiting and decreed within the last fifteen years. */
 export const roadsAhead = (decrees, rowOf, today, newer, contracts) => roadsNotThere(decrees, rowOf, today, newer, contracts).filter(x => x.group === 'building' || x.group === 'waiting');
+/** For this many years after a decree the same project was looked for again (data/ahead.json `renew.withinYears`). */
+export const WATCH_YEARS = 8;
+/**
+ * Decrees whose term is over (or not known) and which may still come back: published within the last WATCH_YEARS years, no
+ * later decree of the same project found, no road in place. The page cannot tell whether the land has been paid for; that is
+ * the question a lender takes to the agency. Newest first.
+ */
+export const watchList = (decrees, rowOf, linkOf, today) => { const from = `${Number(today.slice(0, 4)) - WATCH_YEARS}${today.slice(4)}`; return decrees.filter(d => d.term !== 'within' && d.date >= from && !linkOf(d)?.next && roadState(rowOf(d)) !== 'open').sort((x, y) => y.date.localeCompare(x.date) || x.id.localeCompare(y.id)); };
 
 /* ---------- highways ---------- */
 
@@ -194,7 +202,7 @@ export const pointText = ([lng, lat]) => `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 export function decodeDistricts(raw) {
   return raw.rows.map(([code, province, name, nameEn, decrees, shape]) => ({code, province, name, nameEn, decrees, shape}));
 }
-const areasOf = (district, precision) => (district.areas ??= district.shape.map(poly => poly.map(r => decodePolyline(r, precision))));
+export const areasOf = (district, precision = 4) => (district.areas ??= district.shape.map(poly => poly.map(r => decodePolyline(r, precision))));
 export const districtAt = (point, districts, precision = 4) => districts.find(d => areasOf(d, precision).some(a => insideArea(point, a))) || null;
 
 /**
