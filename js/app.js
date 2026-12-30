@@ -67,7 +67,7 @@ const animate = () => !reduced();
 const state = {
   data: null, decrees: [], lines: [], byId: new Map(), agencies: new Map(), kinds: new Map(), texts: [], today: '',
   scope: [], drawn: [], order: [], drawnIds: new Set(),
-  panel: {mode: 'overview', id: ''}, version: 'aligned', mapOn: false, roadsOn: true, opacity: 0.8, sheetIndex: -1,
+  panel: {mode: 'overview', id: ''}, version: 'aligned', mapOn: false, roadsOn: null, proof: false, opacity: 0.8, sheetIndex: -1,
   role: 'branch', coming: [], notThere: [], ahead: null, ways: [], point: null, result: null, picking: false, highways: null, highwaysTask: null, districts: null, districtMeta: null, districtsTask: null, people: {}, aheadLayers: null,
   view: 'ahead', sort: 'date', page: 0, yearChip: '', trend: null, trendTask: null, checks: null, checksTask: null, places: null, placesTask: null, placesOn: false,
   map: null, loaded: false, mapTheme: '', initialCameraDone: false, tileTemplate: '', lastPreset: '', view3d: null, cycle: {ids: [], cycle: 0}, hoverIds: [],
@@ -100,12 +100,19 @@ const sheetOpen = () => mobilePortrait() && $('panel').classList.contains('is-op
 /** The printed map can be laid only under a line that has its sheets (the lines added in 0.5.0 have none yet). */
 const mapShown = () => state.mapOn && Boolean(currentLine()?.sheets.length);
 const checking = () => mapShown();
+/**
+ * Whether the open zone shows what its line stands on: the position not chosen, the check points and today's roads in the
+ * map's colour. Only when asked for, with the printed map or the fold on how exact the line is; else the zone stands alone.
+ */
+const proving = () => Boolean(currentLine()) && (checking() || state.proof || state.version === 'draft');
+const roadsShown = () => state.roadsOn ?? proving();
 const checkColor = () => (checking() ? cssVar(`--${CHECK_TOKEN}`, '#963538') : '');
 /**
  * Whether the map is tilted. A reader who has not used the 3D button sees the whole country and a province from above, like
- * any map, and a decree or a plot tilted, with the buildings around it; once he has, his choice holds everywhere.
+ * any map, and a decree or a plot tilted, with the buildings around it, but a printed map from above again, as it was drawn.
+ * Once he has used it, his choice holds everywhere.
  */
-const tilted = () => state.view3d ?? state.panel.mode !== 'overview';
+const tilted = () => state.view3d ?? (state.panel.mode !== 'overview' && !checking());
 const cameraPreset = () => presetFor({view3d: tilted(), mode: state.panel.mode === 'overview' ? 'overview' : 'detail', twoPoint: false});
 
 /* ---------- address (citymeter-shell, js/shell/url.js) ---------- */
@@ -183,6 +190,7 @@ function selectDecree(id, {fit = true} = {}) {
   if (!state.byId.has(id)) return;
   state.panel = {mode: 'decree', id};
   state.sheetIndex = -1;
+  state.proof = false;
   renderPanel();
   renderLegend();
   renderModeBar();
@@ -234,9 +242,9 @@ function onAction(event) {
   if (action === 'next') { step(1); return; }
   if (action === 'version') { setVersion(id); return; }
   if (action === 'sheet') { openSheet(Number(id)); return; }
-  if (action === 'toggle-map') { state.mapOn = !state.mapOn; refreshCheck(); return; }
+  if (action === 'toggle-map') { state.mapOn = !state.mapOn; refreshCheck(); turnCamera(); return; }
   if (action === 'toggle-places') { state.placesOn = !state.placesOn; refreshCheck(); fitMap(); document.querySelector('[data-action="toggle-places"]')?.focus({preventScroll: true}); return; }
-  if (action === 'toggle-roads') { state.roadsOn = !state.roadsOn; refreshCheck(); return; }
+  if (action === 'toggle-roads') { state.roadsOn = !roadsShown(); refreshCheck(); return; }
   if (action === 'open-chart') { state.view = VIEWS.includes(id) ? id : 'ahead'; closeMobilePanel(); saveURL(); if ($('insight-content').hidden) openInsights(true); else drawChart(); return; }
   if (action === 'open-table') { state.sort = SORTS.includes(id) ? id : state.sort; $('sort').value = state.sort; closeMobilePanel(); update(); openTable(); return; }
   if (action === 'crumb-country') { $('province').value = ''; dropPoint(); closeDecree(); return; }
@@ -383,7 +391,7 @@ function renderPanel() {
   const d = current(), line = lineOf(d);
   if (d) {
     const position = state.order.findIndex(x => x.id === d.id);
-    $('panel-view').innerHTML = renderDecree(d, {line, today: state.today, kinds: state.kinds, agencies: state.agencies, review: state.data.review[d.id], version: state.version, mapOn: mapShown(), roadsOn: state.roadsOn,
+    $('panel-view').innerHTML = renderDecree(d, {line, today: state.today, kinds: state.kinds, agencies: state.agencies, review: state.data.review[d.id], version: state.version, mapOn: mapShown(), proof: state.proof, roadsOn: roadsShown(),
       opacity: state.opacity, checks: state.checks?.[d.id], places: currentPlaces(), placesOn: state.placesOn, position: Math.max(0, position), count: position >= 0 ? state.order.length : 0, sheetIndex: state.sheetIndex,
       outlook: state.ahead ? {...aheadModel(), row: rowOf(d), people: peopleInView()} : null, backTo: state.point ? 'point' : 'overview'});
     const range = $('map-opacity');
@@ -431,8 +439,8 @@ function renderModeBar() {
   bar.hidden = !line;
   if (!line) return;
   const chip = (action, on, label, id = '') => `<button type="button" class="mode-chip" data-action="${action}"${id ? ` data-id="${id}"` : ''} aria-pressed="${on}">${esc(label)}</button>`;
-  $('mode-chips').innerHTML = (line.sheets.length ? chip('toggle-map', mapShown(), L('แผนที่ราชกิจจาฯ', 'Gazette map')) : '') + chip('toggle-roads', state.roadsOn, L('ถนนปัจจุบัน', 'Today’s roads'))
-    + (line.aligned ? chip('version', state.version === 'draft', L('ดูร่างเดิม', 'Show the draft'), state.version === 'draft' ? 'aligned' : 'draft') : '');
+  $('mode-chips').innerHTML = (line.sheets.length ? chip('toggle-map', mapShown(), L('แผนที่ราชกิจจาฯ', 'Gazette map')) : '') + chip('toggle-roads', roadsShown(), L('ถนนปัจจุบัน', 'Today’s roads'))
+    + (line.aligned && proving() ? chip('version', state.version === 'draft', L('ดูร่างเดิม', 'Show the draft'), state.version === 'draft' ? 'aligned' : 'draft') : '');
   syncMapChrome();
 }
 
@@ -444,12 +452,12 @@ function renderLegend() {
   const line = currentLine(), el = $('map-legend');
   $('toggle-3d').setAttribute('aria-pressed', String(tilted()));
   if (line) {
-    const twin = Boolean(line.aligned), v = versionOf(line, state.version), pts = (state.checks?.[line.id] || []), frames = state.placesOn ? currentPlaces() : [];
+    const proof = proving(), twin = proof && Boolean(line.aligned), v = versionOf(line, state.version), pts = proof && (v === 'draft') ? state.checks?.[line.id] || [] : [], frames = state.placesOn ? currentPlaces() : [];
     el.innerHTML = `<div class="legend-block legend-marks">
-      <span><i class="legend-line" style="--kind-color:var(--${mapShown() ? CHECK_TOKEN : `${kindToken(current().kind)}-fill`})" aria-hidden="true"></i>${esc(twin ? (v === 'aligned' ? L('เส้นที่จัดตามถนนแล้ว', 'Line aligned to the roads') : L('เส้นร่างเดิม', 'Line as drafted')) : L('เส้นร่าง', 'Drafted line'))}</span>
+      <span><i class="legend-line" style="--kind-color:var(--${mapShown() ? CHECK_TOKEN : `${kindToken(current().kind)}-fill`})" aria-hidden="true"></i>${esc(twin ? (v === 'aligned' ? L('เส้นที่จัดตามถนนแล้ว', 'Line aligned to the roads') : L('เส้นร่างเดิม', 'Line as drafted')) : L('เขตสำรวจ (เส้นร่าง)', 'Survey zone (drafted)'))}</span>
       ${twin ? `<span><i class="legend-dash" aria-hidden="true"></i>${esc(v === 'aligned' ? L('ร่างเดิม', 'As drafted') : L('หลังจัดตามถนน', 'After aligning'))}</span>` : ''}
       ${mapShown() ? `<span><i class="legend-ink" aria-hidden="true"></i>${esc(L('หมึกบนแผนที่ราชกิจจาฯ', 'Ink of the gazette map'))}</span>` : ''}
-      ${state.roadsOn ? `<span><i class="legend-road" aria-hidden="true"></i>${esc(L('ถนนปัจจุบัน (OSM)', 'Today’s roads (OSM)'))}</span>` : ''}
+      ${roadsShown() ? `<span><i class="legend-road" aria-hidden="true"></i>${esc(L('ถนนปัจจุบัน (OSM)', 'Today’s roads (OSM)'))}</span>` : ''}
       ${!mapShown() && rowOf(current())?.roads?.length ? `<span><i class="legend-highway" aria-hidden="true"></i>${esc(L('ทางหลวงที่นับรถ คัน/วัน', 'Counted highway, vehicles/day'))}</span>` : ''}
       ${frames.some(p => !p.missed) ? `<span><i class="legend-frame" aria-hidden="true"></i>${esc(L('แขวงหรือตำบลที่ระบุ', 'Subdistrict named'))}</span>` : ''}
       ${frames.some(p => p.missed) ? `<span><i class="legend-frame is-missed" aria-hidden="true"></i>${esc(L('ระบุ แต่เส้นยังไม่ถึง', 'Named, not reached'))}</span>` : ''}
@@ -608,9 +616,9 @@ function focusBox() {
   if (line) {
     const s = line.sheets[state.sheetIndex];
     if (s) { const c = cornersFor(s, versionOf(line, state.version)); return {box: boundsOfPaths([c]), kind: 'sheet'}; }
-    // Both versions stay in the frame, so the shift is seen.
-    // (unless they lie so far apart that neither could be read: then the one on view).
-    const frames = state.placesOn ? currentPlaces().map(p => boundsOfPaths(p.rings)) : [], shown = lineBounds(line), other = line.aligned ? lineBounds(line, versionOf(line, state.version) === 'aligned' ? 'draft' : 'aligned') : null;
+    // With its proof on the map both versions stay in the frame, so the shift is seen (unless they lie so far apart that
+    // neither could be read: then the one on view).
+    const frames = state.placesOn ? currentPlaces().map(p => boundsOfPaths(p.rings)) : [], shown = lineBounds(line), other = proving() && line.aligned ? lineBounds(line, versionOf(line, state.version) === 'aligned' ? 'draft' : 'aligned') : null;
     const span = b => Math.max(b[2] - b[0], b[3] - b[1]), both = mergeBounds([shown, other]);
     return {box: mergeBounds([span(both) > Math.max(0.06, 6 * span(shown)) ? shown : both, ...frames]), kind: 'decree'};
   }
@@ -665,10 +673,10 @@ function updateSpatialLayers() {
   const ids = new Set(state.drawnIds);
   if (line) ids.add(open.index);
   const speaksOf = loud ? [...loud.values()].map(x => x.d) : state.drawn.filter(d => isThick(d, null)), indexes = list => list.map(d => d.index);
-  state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor(), strong: indexes(speaksOf), dashed: loud ? indexes(speaksOf.filter(d => !isThick(d, loud))) : [], quiet: Boolean(loud)});
-  state.roadsNow?.setVisible(Boolean(line) && state.roadsOn);
+  state.linesLayer?.update({ids, version: state.version, selected: line ? open.index : -1, checking: checkColor(), twin: proving(), strong: indexes(speaksOf), dashed: loud ? indexes(speaksOf.filter(d => !isThick(d, loud))) : [], quiet: Boolean(loud)});
+  state.roadsNow?.setVisible(Boolean(line) && roadsShown());
   state.frames?.set(line && state.placesOn ? currentPlaces() : []);
-  state.checkPoints?.set(line && state.version === 'draft' || (line && !line.aligned) ? state.checks?.[line.id] : []);
+  state.checkPoints?.set(proving() && versionOf(line, state.version) === 'draft' ? state.checks?.[line.id] : []);
   if (line && mapShown()) state.overlay?.show({key: line.id, sheets: line.sheets, version: versionOf(line, state.version), opacity: state.opacity, dark: theme() === 'dark'});
   else state.overlay?.hide();
   // The highways a zone meets, with their counts: hidden while the printed map is on, which needs the ground clear.
@@ -807,12 +815,18 @@ async function startMap() {
     console.warn(e);
   }
 }
+/** Tilts the camera, or lays it flat, where it stands. */
+function turnCamera() {
+  if (!state.map || cameraPreset() === state.lastPreset) return;
+  applyPreset(state.map, cameraPreset(), {animate: animate()});
+  state.lastPreset = cameraPreset();
+}
 function toggle3d() {
   state.view3d = !tilted();
   renderLegend();
   updateSpatialLayers();
   updatePins();
-  if (state.map) { applyPreset(state.map, cameraPreset(), {animate: animate()}); state.lastPreset = cameraPreset(); }
+  turnCamera();
   saveURL();
 }
 
@@ -874,7 +888,7 @@ function restoreFromURL() {
 }
 function restoreFromHistory() {
   for (const f of FIELDS) $(f).value = '';
-  Object.assign(state, {view: 'ahead', sort: 'date', role: 'branch', point: null, result: null, panel: {mode: 'overview', id: ''}, sheetIndex: -1, placesOn: false});
+  Object.assign(state, {view: 'ahead', sort: 'date', role: 'branch', point: null, result: null, panel: {mode: 'overview', id: ''}, sheetIndex: -1, placesOn: false, proof: false});
   $('check-input').value = '';
   restoreFromURL();
   loadChecks();
@@ -891,6 +905,12 @@ function wireEvents() {
   $('filters').addEventListener('submit', e => e.preventDefault());
   $('filters').addEventListener('reset', () => setTimeout(resetFilters, 0));
   for (const id of ['panel-view', 'filter-chips', 'crumbs', 'chart', 'mode-chips', 'result-rows', 'roles']) $(id).addEventListener('click', onAction);
+  // The fold on how exact a line is lays its proof on the map as well (`toggle` does not bubble).
+  $('panel-view').addEventListener('toggle', e => {
+    if (e.target.dataset?.fold !== 'proof' || checking() || state.proof === e.target.open) return;
+    state.proof = e.target.open;
+    renderLegend(); renderModeBar(); updateSpatialLayers();
+  }, true);
   $('check-form').addEventListener('submit', submitPoint);
   $('pick-point').onclick = () => setPicking(!state.picking);
   $('cancel-pick').onclick = () => { setPicking(false); openMobilePanel(); };

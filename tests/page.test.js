@@ -46,7 +46,7 @@ test('a zone lies flat on the ground: buildings see-through under its lines, not
   for (const state of ['rest', 'open']) assert.ok(LOOK.grey(state).focus < 0.5 && LOOK.grey(state).city < LOOK.grey(state).focus, state);
   assert.ok(order.every((x, i) => x > 0 && (!i || x > order[i - 1])));
   assert.match(app.slice(order[1], order[2]), /beforeId: LINE_LAYERS\.other/, 'the buildings go between a zone’s colour and its lines');
-  assert.match(app, /const tilted = \(\) => state\.view3d \?\? state\.panel\.mode !== 'overview';/);
+  assert.match(app, /const tilted = \(\) => state\.view3d \?\? \(state\.panel\.mode !== 'overview' && !checking\(\)\);/);
   assert.doesNotMatch(read('js/map-layers.js'), /fill-extrusion/);
   assert.ok(!existsSync(new URL('../js/scene.js', import.meta.url)));
 });

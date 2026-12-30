@@ -73,9 +73,9 @@ export const LINE_PX = Object.freeze({
  * Survey zones, flat on the ground. features: {sid, v: 'draft' | 'aligned', only: 1 when the decree has one version, color,
  * part, z}. A zone is a coloured area with a crisp edge; where it is too narrow to be seen as one, the line along its middle
  * stands for it, like a road on a map. Its edge lies over the buildings, so none of them hides where it ends.
- * update({ids, version, selected, checking, strong, dashed, quiet}): ids = drawn decrees (null = all), version = the one
+ * update({ids, version, selected, checking, twin, strong, dashed, quiet}): ids = drawn decrees (null = all), version = the one
  * shown, selected = the open decree's sid (-1 none), checking = the colour of a zone under check, '' when its printed map is
- * off; strong = the decrees the map speaks of (thick and filled), dashed = those of them drawn dashed, quiet = the others are
+ * off; twin = whether the version not chosen shows as a dashed line; strong = the decrees the map speaks of (thick and filled), dashed = those of them drawn dashed, quiet = the others are
  * only there to be pressed.
  */
 export function installLines(map, features, {beforeId} = {}) {
@@ -93,7 +93,7 @@ export function installLines(map, features, {beforeId} = {}) {
   add({id: LINE_LAYERS.hit, type: 'line', paint: {'line-color': '#000000', 'line-opacity': 0, 'line-width': 16}});
   const paint = (id, values) => { for (const [k, v] of Object.entries(values)) map.setPaintProperty(id, k, v); };
   let hovered = '';
-  function update({ids = null, version = 'aligned', selected = -1, checking = '', strong = [], dashed = [], quiet = false} = {}) {
+  function update({ids = null, version = 'aligned', selected = -1, checking = '', twin = false, strong = [], dashed = [], quiet = false} = {}) {
     const oneOf = list => ['in', ['get', 'sid'], ['literal', [...list]]], isSelected = ['==', ['get', 'sid'], selected], open = selected >= 0;
     const shown = ['any', ['==', ['get', 'only'], 1], ['==', ['get', 'v'], version]];
     // While a zone is checked against its printed map no other zone is drawn, and this one is thin and without a halo, so
@@ -112,7 +112,7 @@ export function installLines(map, features, {beforeId} = {}) {
     for (const id of [LINE_LAYERS.line, LINE_LAYERS.dash]) paint(id, {'line-color': checking || ['get', 'color'], 'line-width': alone ? thin : byWidth(width('edge'), width('middle')), 'line-opacity': alone ? 1 : byWidth(clear, clear)});
     paint(LINE_LAYERS.halo, {'line-width': byWidth(width('edge', 2.6), width('middle', 2.6)), 'line-opacity': alone ? 0 : byWidth(0.85, 0.85)});
     for (const id of [LINE_LAYERS.line, LINE_LAYERS.halo, LINE_LAYERS.dash]) map.setLayoutProperty(id, 'line-sort-key', ['case', isStrong, 1, 0]);
-    map.setFilter(LINE_LAYERS.other, open ? ['all', isSelected, ['!=', ['get', 'only'], 1], ['!=', ['get', 'v'], version], ['!', isMiddle]] : none);
+    map.setFilter(LINE_LAYERS.other, open && twin ? ['all', isSelected, ['!=', ['get', 'only'], 1], ['!=', ['get', 'v'], version], ['!', isMiddle]] : none);
     hovered = '';
     map.setFilter(LINE_LAYERS.selected, none);
   }
