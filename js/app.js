@@ -242,7 +242,7 @@ function onAction(event) {
   if (action === 'next') { step(1); return; }
   if (action === 'version') { setVersion(id); return; }
   if (action === 'sheet') { openSheet(Number(id)); return; }
-  if (action === 'toggle-map') { state.mapOn = !state.mapOn; refreshCheck(); turnCamera(); return; }
+  if (action === 'toggle-map') { state.mapOn = !state.mapOn; refreshCheck(); if (cameraPreset() !== state.lastPreset) fitMap(); return; }
   if (action === 'toggle-places') { state.placesOn = !state.placesOn; refreshCheck(); fitMap(); document.querySelector('[data-action="toggle-places"]')?.focus({preventScroll: true}); return; }
   if (action === 'toggle-roads') { state.roadsOn = !roadsShown(); refreshCheck(); return; }
   if (action === 'open-chart') { state.view = VIEWS.includes(id) ? id : 'ahead'; closeMobilePanel(); saveURL(); if ($('insight-content').hidden) openInsights(true); else drawChart(); return; }
