@@ -4,7 +4,7 @@
  "productId": "citymeter-landexpropriation",
  "productName": "CityMETER: Land Expropriation",
  "productVersion": "0.5.0",
- "releaseTag": "20261230-r4",
+ "releaseTag": "20261230-r5",
  "updatedOn": "2026-12-30",
  "status": "draft_for_owner_review",
  "repository": "https://github.com/montri-th/landexpropriation",
@@ -103,7 +103,7 @@
  ],
  "delivery": {
   "kind": "static site",
-  "cacheTag": "?v=20261230-r4",
+  "cacheTag": "?v=20261230-r5",
   "tests": "npm test",
   "liveCheck": "npm run verify:live"
  },
