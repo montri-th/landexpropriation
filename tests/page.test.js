@@ -1,7 +1,7 @@
 // The page and its modules agree: import map, one cache tag, every id the code asks for, English for every fixed word.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, readdirSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import WORDS from '../js/lang-en.js';
 import {SHELL_EN} from '../js/shell/i18n.js';
 
@@ -38,6 +38,17 @@ test('every fixed Thai word of the page has English', () => {
     const ok = words.has(t) || t.split(' · ').every(p => words.has(p) || !/[ก-๙]/.test(p));
     assert.ok(ok, `no English for “${t}”`);
   }
+});
+
+test('a zone lies flat on the ground: buildings see-through under its lines, nothing of it standing up, seen from above until something is open', async () => {
+  const app = read('js/app.js'), {LOOK} = await import('../js/look.js'), order = ['state.linesLayer = installLines(', 'state.massing = installMassing(', 'state.checkPoints = installCheckPoints('].map(x => app.indexOf(x));
+  assert.equal(LOOK.family, 'line');
+  for (const state of ['rest', 'open']) assert.ok(LOOK.grey(state).focus < 0.5 && LOOK.grey(state).city < LOOK.grey(state).focus, state);
+  assert.ok(order.every((x, i) => x > 0 && (!i || x > order[i - 1])));
+  assert.match(app.slice(order[1], order[2]), /beforeId: LINE_LAYERS\.other/, 'the buildings go between a zone’s colour and its lines');
+  assert.match(app, /const tilted = \(\) => state\.view3d \?\? \(state\.panel\.mode !== 'overview' && !checking\(\)\);/);
+  assert.doesNotMatch(read('js/map-layers.js'), /fill-extrusion/);
+  assert.ok(!existsSync(new URL('../js/scene.js', import.meta.url)));
 });
 
 test('the page keeps the limits of its data in view', () => {

@@ -11,8 +11,8 @@ Read `PRODUCT_STATEMENT.md` and `DATA_METHOD.md` before changing what the first 
 
 ## Who reads it, and what the first screen argues
 
-- Four readers, one row of chips (`ROLES` in `js/ahead.js`): `branch` (whoever opens roadside branches: petrol stations, drive-thrus, roadside stores — the default), `land`, `bank`, `local`. A role changes the first finding, the order of the panel, what the map speaks of and the suggestions before signing. It never changes a measured figure.
-- For `branch` the map speaks of the new roads on their way: tall wall = being built, low = no building in sight, every other zone a faint line that can still be pressed. For the other roles a tall wall is a decree within its term. The legend prints which one is on.
+- Four readers, one row of chips (`ROLES` in `js/ahead.js`): `branch` (whoever opens roadside branches: petrol stations, drive-thrus, roadside stores — the default), `land`, `bank`, `local`. A role changes the question and the number under the buttons (`roleAnswer`), the first finding, the list, what the map speaks of (`js/topics.js` `topicOf`: thick lines, labels, legend, province chips, camera), the order of an open decree and the suggestions before signing. It never changes a measured figure. A press on a chip must change something a reader sees at once, on a phone too (at the owner's request, 2026-12-30).
+- For `branch` the map speaks of the new roads on their way: a thick line = being built, a dashed one = no building in sight, every other zone a faint line that can still be pressed. For the other roles a thick line is a decree within its term. The legend prints which one is on.
 - The printed map is off when a decree opens (`mapOn`): it is how a reader checks a line, one press away, not what the page opens with.
 
 ## Looking ahead
@@ -26,14 +26,27 @@ Read `PRODUCT_STATEMENT.md` and `DATA_METHOD.md` before changing what the first 
 - Suggestions stay under their own heading (ข้อเสนอก่อนเซ็น), apart from what was measured, and are never legal or investment advice.
 - `scripts/build-ahead.py` writes `data/ahead.json`, `data/highways.json` and `data/districts.json`; tests hold the shares, so a rebuild that moves them must say why in `DATA_METHOD.md` §10.
 
+## Who stands in a zone, who stands to gain, and the past
+
+- `data/impact.json` and `data/impact-places.json` come from `scripts/build-impact.mjs`, which reads clones of the sibling demos with their own code (`scripts/family-places.mjs`). The commits it read are in the file. Rebuild after those demos release data; it is the last demo of a round to be built, since nothing reads from it.
+- Words: “ในเส้นร่าง” (inside the drafted line) and “ริมเขต” (at its edge, within `lineMargin`), never “ถูกเวนคืน”. The list is what CityMETER knows, not who loses land, and says so beside it. People come from a model: “ราว”, two figures.
+- An agency's own count stands apart from ours, with its day, its page, its scope and its own unit (`scripts/official-figures.json`: หลัง, ราย and รายการ are three things). A figure is added there only from a page or a sentence copied from it; targets of one budget year and figures from before a line was surveyed stay out.
+- Who stands to gain is this page's conclusion and is labelled so. The gates of a project: a road opens all along and is best where it meets a counted highway; an expressway or motorway only at its ramps (`opensLand`); a railway only at its stations, taken from Transit on the line named in `RAIL`. A highway a railway crosses is no gate.
+- A railway that runs is settled: it leaves the lender's list (`watchList` with `railOf`) and shows its stations only.
+- The past is a comparison of places, not of one place over time: always beside it, that the roads before and after are different ones, and that the subdistricts as a whole did not grow faster. Never “the road brought”.
+- Names of persons are not shown: factories registered to a person are counted without a name.
+- On the map a place is a pictogram of the family in a small disc: filled = inside, ring = at the edge, ink ring = outside and near a gate. No other marker is used for them.
+
 ## The check view is a contract
 
-An open decree lays three things in one picture: the drafted line, the gazette's printed map, today's roads.
+An open decree shows its zone, the counted highways and the city around it, and nothing else. What its line stands on comes when a reader asks for it (`proving`): the printed map from the map's own switch; the position not chosen, the check points and today's roads in the map's colour with that map or with the fold on how exact the line is. The check view lays three things in one picture: the drafted line, the gazette's printed map, today's roads.
 
 - While the printed map is on, only that decree's line is drawn, thin, without a halo and in one colour whatever its kind (`CHECK_TOKEN`, the red ink of the categorical set), so it stands apart from the dark ink and the blue roads and the printed boundary stays visible under it.
-- `draft` is the line as first placed; `aligned` is the same line after the whole sheet was moved onto the roads. Aligning never redraws a line. The version not chosen stays on the ground as a dashed line.
+- `draft` is the line as first placed; `aligned` is the same line after the whole sheet was moved onto the roads. Aligning never redraws a line. The version not chosen is drawn as a dashed line while the proof is on.
 - A line placed by the directions of the roads (`method: 'bearing'`) carries `zone`: who accepted the place (`by`), how many times it beat the next best one (`lead`), and how far today's road along the zone sits from its middle after the fit (`after`). `read` is that distance **before** the road helped. Show both, never only the better one.
 - The program may accept such a place on its own only when it matches the roads at least 1.4 times better than the next one. Anything below is looked at by a person first (`by: 'eye'`). Do not lower the bar to place more maps.
+- A line of `method: 'match'` (`scripts/add-lines.py`) has no sheet on the page: no picture, no switch for one, and the panel opens the gazette at the page of the map (`mapPage`). `zone.seen` lists what agrees with its place, at least two kinds; `zone.by: 'look'` means the pictures were compared by an AI and no person has looked yet, and the panel says exactly that until someone has. `zone.margin` is the metres a wide zone may be off (from the size of a dot on its map): it is never called a measured distance.
+- `stale: 1` in `data/ahead.json`: the outline was completed by hand, so the road along it waits to be measured again. The page says so and shows no share.
 - `partial: 1` means the line follows only part of the printed outline. The panel says so; never close it by guessing.
 - A sheet's picture and its line share one placement (`corners`, `alignedCorners` in `data/boundaries.json`). Never move one without the other.
 - A sheet reaches the map through its own `gazette://` address (`js/gazette-overlay.js`), never a `blob:` one: the published site's security policy lets the page fetch only its own files and the map hosts.
@@ -41,9 +54,11 @@ An open decree lays three things in one picture: the drafted line, the gazette's
 
 ## Map
 
-- Layer order, bottom to top: province frames, printed map, today's roads, subdistrict frames, survey fill, dashed version, halo, line, hit area, building massing, 3D walls, check points, labels. New layers go through `beforeId`.
+- Layer order, bottom to top: province frames, printed map, today's roads, subdistrict frames, zone colour, buildings, the other version (dashed), halo, line, dashed line, hover, hit area, check points, labels. New layers go through `beforeId`.
 - Counted highways and the dotted line to the nearest zone come from `js/ahead-map.js`; the highways hide while the printed map is on.
-- Walls say one thing at a time, printed in the legend (see “Who reads it”). Their height follows the zoom and is never a measure. Colour = the kind of project (LDS categorical series), always beside its word.
+- A zone lies flat on the ground and nothing of it has a height (at the owner's request, 2026-12-30: the curtains that stood on the outlines were hard to read). Thick, dashed and thin say one thing at a time, printed in the legend (see “Who reads it”). Colour = the kind of project (LDS categorical series), always beside its word.
+- A strip thinner than `STRIP_PX` on the screen is drawn as the line along its middle (`m`, with its width `w`, in `data/boundaries.json`; `scripts/centre-lines.py` makes both from the drafted outline, so run it after any change of an outline). That line is a way to draw the zone, never the alignment of the road: measure nothing from it and call it nothing but the middle of the zone.
+- Seen from above while nothing is open, tilted once a decree or a plot is open, from above again under a printed map (`tilted`); a press on 3D holds from then on, in the address too. The buildings are the family of routes (`js/look.js`): grey, see-through, on the zone's colour and under its lines.
 - The distance from the roads uses the exact 41-sample LDS `confidence` table, the same HEX on both themes, on a log scale from 10 to 1,000 m. Do not interpolate, invert or fade it.
 - The subdistricts a decree names (`data/places.json`) are drawn only when the reader asks: a solid frame where the line reaches one, a dashed and lightly filled one where it does not, in `series-5-ink`. They sit between today's roads and the survey fill; their names have a source of their own, so a missing font never takes the frames away.
 - A line that misses a named subdistrict is a line to look at, never “wrong”: today's frames are simplified and boundaries change. The rule is `REACH_M` (500 m) in `js/model.js`, the same number the data was built with (`places.json` `meta.reachM`).
@@ -70,4 +85,5 @@ Public data only. No spreadsheet exports, no private document links or ids, no l
 - Since release 0.4.7 (citymeter-shell 0.9.0, 2026-12-25): the basemap's flat building footprints lie beneath the data colours, no longer above them; `js/shell/market.js` with `market.css` (reading the market) and `js/shell/freshness.js` (sources in their rounds) are in the shell, not used by this page yet.
 - Since release 0.4.9 (citymeter-shell 0.10.0, 2026-12-25): the shared shell of the family; the page itself is unchanged.
 - Since release 0.4.10 (2026-12-26): citymeter-shell 0.10.1: the dataset picker lists Non-bank, in Location. No data file changes.
+- Since release 0.5.0 (2026-12-30, at the owner's request) 374 more decrees have a line (651 in all), and `data/freshness.json` says how old each source is (`js/shell/fresh-line.js` writes it on the page only when a source is late). A decree whose title names only a place takes its kind and short name from the purpose the register read in the decree; what neither states stays “not stated”.
 - Since release 0.4.8 (2026-12-25, at the owner's request) the page and the documents it opens have no link to GitHub: a source kept there is named in words, `safeURL` refuses its address, and `tests/no-github-link.test.js` keeps it so.

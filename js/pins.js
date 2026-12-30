@@ -1,10 +1,8 @@
 /**
  * Station pins: one HTML marker per mapped station record, never aggregated.
  *
- * Pins are the keyboard and screen-reader way into the map (the three.js plates
- * in js/scene.js are the visual 3D marks). Each pin is projected every frame —
- * elevated stations at their display altitude when 3D is on (camera.projectPoint),
- * so the dot sits on its plate. Co-located points get a bounded screen-space slot
+ * Pins are the keyboard and screen-reader way into the map. Each pin is projected every frame, at a display altitude
+ * where the page gives one (camera.projectPoint). Co-located points get a bounded screen-space slot
  * near their own anchor (separatePins) with a leader line for the hovered or
  * selected pin; source coordinates never change.
  *
@@ -71,12 +69,12 @@ export function separatePins(points, bounds, spacing = 8, {minSpacing = 0.5, max
  * Station name labels. Interchanges and the selected station get a turn first,
  * then the rest by distance to the view centre; a label is accepted only when it
  * clears every other pin, UI obstacle and accepted label.
- * Returns Map<id, {x, y, box}>; `measure(p)` returns {width, height} of p's label.
+ * Returns Map<id, {x, y, box}>; `measure(p)` returns {width, height} of p's label, `wanted(p)` whether it may have one.
  */
-export function placeLabels(points, bounds, {limit = MAX_LABELS, measure, selectedId = '', gap = 6} = {}) {
+export function placeLabels(points, bounds, {limit = MAX_LABELS, measure, selectedId = '', gap = 6, wanted = () => true} = {}) {
   const result = new Map(), labels = [];
   const cx = (bounds.left + bounds.right) / 2, cy = (bounds.top + bounds.bottom) / 2;
-  const candidates = [...points].sort((a, b) =>
+  const candidates = points.filter(wanted).sort((a, b) =>
     Number(b.id === selectedId) - Number(a.id === selectedId) ||
     Number(b.priority || 0) - Number(a.priority || 0) ||
     ((a.anchorX - cx) ** 2 + (a.anchorY - cy) ** 2) - ((b.anchorX - cx) ** 2 + (b.anchorY - cy) ** 2) ||
@@ -107,10 +105,11 @@ export function placeLabels(points, bounds, {limit = MAX_LABELS, measure, select
  * options.describe(row): {label, shortLabel, color, interchange, construction, priority} for one row (a higher
  *   priority gets its label placed first; Road 0.1.0).
  * options.labelMinZoom: zoom from which labels show (LABEL_MIN_ZOOM by default); options.labelLimit(zoom): how many
- *   labels at most (MAX_LABELS); options.overlayLabel: the overlay's accessible name.
+ *   labels at most (MAX_LABELS); options.labelled(row, zoom): whether a row may be named (every row by default);
+ *   options.overlayLabel: the overlay's accessible name.
  * options.onSelect(row) / onHover(row|null) / onLayout(stats).
  */
-export function installStationPins(map, container, {onSelect, onHover, onLayout, describe, altitude = () => 0, reservedBottom = () => 90, labelMinZoom = LABEL_MIN_ZOOM, labelLimit = () => MAX_LABELS, overlayLabel = 'หมุดสถานี ใช้ลูกศรเลือกหมุดถัดไป'} = {}) {
+export function installStationPins(map, container, {onSelect, onHover, onLayout, describe, altitude = () => 0, reservedBottom = () => 90, labelMinZoom = LABEL_MIN_ZOOM, labelLimit = () => MAX_LABELS, labelled = () => true, overlayLabel = 'หมุดสถานี ใช้ลูกศรเลือกหมุดถัดไป'} = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'station-pin-overlay';
   overlay.setAttribute('aria-label', overlayLabel);
@@ -154,7 +153,7 @@ export function installStationPins(map, container, {onSelect, onHover, onLayout,
     catch { placed = projected.map(p => ({...p, anchorX: p.x, anchorY: p.y, spacing: 1})); }
     const focusPlaced = placed.filter(p => !p.entry.context);
     const labelBounds = {...bounds, exclusions: blockers};
-    const labels = zoom >= labelMinZoom ? placeLabels(focusPlaced, labelBounds, {selectedId, limit: labelLimit(zoom), measure: p => {
+    const labels = zoom >= labelMinZoom ? placeLabels(focusPlaced, labelBounds, {selectedId, limit: labelLimit(zoom), wanted: p => p.id === selectedId || labelled(p.entry.row, zoom), measure: p => {
       const l = p.entry.label;
       if (!p.entry.size) { l.hidden = false; l.style.left = '-9999px'; p.entry.size = {width: l.offsetWidth, height: l.offsetHeight}; l.hidden = true; }
       return p.entry.size;

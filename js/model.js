@@ -6,7 +6,7 @@
  *   term     — computed on the reader's day from the decree's own term (`end` = the anniversary of the day it took
  *              effect): `within` before that day, `past` from that day on, `unknown` where the data holds no term. It is
  *              a date, not a legal status; the legal status is always confirmed with the agency.
- *   line     — a drafted survey line exists (277 decrees) or not; a decree without one is listed, never drawn.
+ *   line     — a drafted survey line exists or not; a decree without one is listed, never drawn.
  *   placing  — how far the printed map sits from today's roads (metres). `read`: the map's ink laid on today's road lines,
  *              null when the sheet holds too few roads to read, never 0. A line placed by crossings has held-out check
  *              points too (`checks`: how many, their RMS, the largest). An old map with no grid is placed by the
@@ -21,7 +21,7 @@ import {PROVINCE_LIST, provinceByCode} from './provinces-list.js';
 import {decodePolyline} from './polyline.js';
 
 export {PROVINCE_LIST, provinceByCode};
-export const METHODS = Object.freeze(['agency', 'grid', 'roads', 'bearing']);
+export const METHODS = Object.freeze(['agency', 'grid', 'roads', 'bearing', 'match']);
 export const TERMS = Object.freeze(['within', 'past', 'unknown']);
 /** A reading above this many metres is worth a look before the line is used. */
 export const LOOK_M = 100;
@@ -48,9 +48,14 @@ export function decodeDecrees(raw, today) {
   });
 }
 
-/** One version of a drawn line: {areas: [[ring…]…], lines: [path…]} with [lng, lat] points. */
-export const decodeShape = (shape, precision = 6) => (shape
-  ? {areas: shape.a.map(poly => poly.map(ring => decodePolyline(ring, precision))), lines: shape.l.map(p => decodePolyline(p, precision))} : null);
+/**
+ * One version of a drawn line: {areas: [[ring…]…], lines: [path…], strips} with [lng, lat] points. `strips` has one entry per
+ * area: {width in metres, paths along its middle} where the area is a long, narrow strip, null where it is not.
+ */
+export const decodeShape = (shape, precision = 6, middle = 5) => (shape ? {
+  areas: shape.a.map(poly => poly.map(ring => decodePolyline(ring, precision))), lines: shape.l.map(p => decodePolyline(p, precision)),
+  strips: shape.a.map((_, i) => (shape.w?.[i] ? {width: shape.w[i], paths: shape.m[i].map(p => decodePolyline(p, middle))} : null)),
+} : null);
 
 const SHEET = ['page', 'pack', 'offset', 'length', 'width', 'height', 'mPerPx', 'corners', 'alignedCorners', 'evidence', 'read', 'east', 'north'];
 const pairs = flat => (flat ? [0, 2, 4, 6].map(i => [flat[i], flat[i + 1]]) : null);
@@ -58,7 +63,7 @@ const pairs = flat => (flat ? [0, 2, 4, 6].map(i => [flat[i], flat[i + 1]]) : nu
 /** Line rows → objects with both versions decoded; `best` is the road-aligned version when there is one. */
 export function decodeLines(raw) {
   return raw.rows.map((r, index) => {
-    const draft = decodeShape(r.draft, raw.meta.precision), aligned = decodeShape(r.aligned, raw.meta.precision);
+    const [draft, aligned] = [r.draft, r.aligned].map(s => decodeShape(s, raw.meta.precision, raw.meta.middle?.precision));
     const sheets = r.sheets.map((s, i) => {
       const o = {index: i};
       SHEET.forEach((k, j) => { o[k] = s[j]; });
@@ -86,11 +91,24 @@ export const pointOf = (line, version) => (versionOf(line, version) === 'aligned
 /** Every path of a shape (outer rings, holes, open lines), for walls and bounds. */
 export const pathsOf = shape => [...shape.areas.flat(), ...shape.lines];
 
-/** GeoJSON geometry of a shape: areas as MultiPolygon, open lines as MultiLineString. */
-export function geometriesOf(shape) {
-  const out = [];
-  if (shape.areas.length) out.push({type: 'MultiPolygon', coordinates: shape.areas});
-  if (shape.lines.length) out.push({type: 'MultiLineString', coordinates: shape.lines});
+/** A strip narrower than this on the screen is drawn as the line along its middle, a wider one as the area it is. */
+export const STRIP_PX = 9;
+/** The map zoom from which a strip `width` metres wide is STRIP_PX pixels wide on the ground (Web Mercator, 512 px tiles). */
+export const openZoom = (width, latitude, px = STRIP_PX) => Math.log2((40075016.686 * Math.cos((latitude * Math.PI) / 180) * px) / (512 * width));
+
+/**
+ * GeoJSON parts of a shape: {part: 'area' | 'edge' | 'middle', z, geometry}. An area is one part each; a strip has a second
+ * part, the line along its middle, and both carry `z`, the zoom at which the page changes from the line to the area.
+ * An open line has an edge only. Areas that are no strips and open lines have z = 0: they look the same at every zoom.
+ */
+export function partsOf(shape) {
+  const out = [], z = s => Number(openZoom(s.width, s.paths[0][0][1]).toFixed(2));
+  shape.areas.forEach((rings, i) => {
+    const s = shape.strips?.[i];
+    out.push({part: 'area', z: s ? z(s) : 0, geometry: {type: 'Polygon', coordinates: rings}});
+    if (s) out.push({part: 'middle', z: z(s), geometry: {type: 'MultiLineString', coordinates: s.paths}});
+  });
+  if (shape.lines.length) out.push({part: 'edge', z: 0, geometry: {type: 'MultiLineString', coordinates: shape.lines}});
   return out;
 }
 

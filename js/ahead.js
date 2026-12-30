@@ -4,7 +4,7 @@
  * Every look ahead rests on what happened to earlier decrees, counted map by map, and each count travels with its total:
  *   road state — is there a road along the middle of a survey zone today? `open` (six tenths of it or more), `partly`,
  *                `notyet`, `building` (seen on the map, or reported by the agency), `widen` (the road was there before
- *                the decree), `unread` (the line is not placed well enough to say). Never a guess: null means no road work.
+ *                the decree), `unread` (the line is not placed well enough to say, or its outline was completed by hand and the road along it waits to be measured again, `row.stale`). Never a guess: null means no road work.
  *   chance     — of the zones in the same state on an earlier map, how many had a road four years later. The latest round
  *                is shown first, because the earlier rounds promised more than came true (data/ahead.json `rounds`).
  *   allowance  — a road the Department of Highways is building gets the time that contracts this far along still took: a
@@ -103,6 +103,14 @@ export function roadsNotThere(decrees, rowOf, today, newer = () => null, contrac
 }
 /** The new roads on their way: being built, or waiting and decreed within the last fifteen years. */
 export const roadsAhead = (decrees, rowOf, today, newer, contracts) => roadsNotThere(decrees, rowOf, today, newer, contracts).filter(x => x.group === 'building' || x.group === 'waiting');
+/** For this many years after a decree the same project was looked for again (data/ahead.json `renew.withinYears`). */
+export const WATCH_YEARS = 8;
+/**
+ * Decrees whose term is over (or not known) and which may still come back: published within the last WATCH_YEARS years, no
+ * later decree of the same project found, no road in place and no railway running (`railOf`: data/impact.json `rail`). The page cannot tell whether the land has been paid for; that is
+ * the question a lender takes to the agency. Newest first.
+ */
+export const watchList = (decrees, rowOf, linkOf, today, railOf = () => null) => { const from = `${Number(today.slice(0, 4)) - WATCH_YEARS}${today.slice(4)}`; return decrees.filter(d => d.term !== 'within' && d.date >= from && !linkOf(d)?.next && roadState(rowOf(d)) !== 'open' && railOf(d)?.state !== 'open').sort((x, y) => y.date.localeCompare(x.date) || x.id.localeCompare(y.id)); };
 
 /* ---------- highways ---------- */
 
@@ -159,7 +167,7 @@ export function placeInShape(point, shape) {
 /** Metres a drafted line may be off: what was measured for the way it was placed, never less than 50. */
 export function lineMargin(line, version = 'aligned') {
   if (versionOf(line, version) === 'aligned') return 100;
-  if (line.zone) return Math.max(50, Math.round(line.zone.after ?? line.read ?? 100));
+  if (line.zone) return line.zone.margin ?? Math.max(50, Math.round(line.zone.after ?? line.read ?? 100));
   return line.off === null || line.off === undefined ? 200 : Math.min(500, Math.max(50, Math.round(line.off)));
 }
 
@@ -194,7 +202,7 @@ export const pointText = ([lng, lat]) => `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 export function decodeDistricts(raw) {
   return raw.rows.map(([code, province, name, nameEn, decrees, shape]) => ({code, province, name, nameEn, decrees, shape}));
 }
-const areasOf = (district, precision) => (district.areas ??= district.shape.map(poly => poly.map(r => decodePolyline(r, precision))));
+export const areasOf = (district, precision = 4) => (district.areas ??= district.shape.map(poly => poly.map(r => decodePolyline(r, precision))));
 export const districtAt = (point, districts, precision = 4) => districts.find(d => areasOf(d, precision).some(a => insideArea(point, a))) || null;
 
 /**
