@@ -57,6 +57,8 @@ import {buildBreadcrumb, renderBreadcrumb} from './breadcrumb.js';
 import {createCodec, createNavigator} from './shell/url.js';
 import {mapBudget, budgetPixelRatio, reloadOnContextLoss} from './shell/maplibre-guard.js';
 import {pageTitle} from './shell/title.js';
+import {installFinder} from './shell/finder.js';
+import * as FIND from './find.js';
 import {pageFreshness} from './shell/fresh-line.js';
 
 pageFreshness();                          // which source waits for its next round (data/freshness.json)
@@ -1116,6 +1118,8 @@ async function init() {
     try { $('theme').value = localStorage.getItem(THEME_KEY) || 'auto'; } catch { /* private mode */ }
     applyTheme();
     wireEvents();
+    // A name typed opens what it names (js/shell/finder.js; the names of this page: js/find.js).
+    state.finder = installFinder({register: FIND, context: () => ({data: state.data, decrees: state.decrees, provinceName: code => (state.provinces?.features || []).filter(f => (f.id || f.properties.code) === code).flatMap(f => [f.properties.name, f.properties.nameEn])})});
     update();
     if (state.panel.mode !== 'overview') { openMobilePanel(); loadChecks(); loadAround(); loadImpactPlaces(); }
     state.ready = true;
