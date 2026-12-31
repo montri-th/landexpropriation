@@ -7,7 +7,7 @@
  * ประมาณการ and carries its range; what the reader may do is a suggestion under its own
  * heading, named for the reader, apart from what was measured. Actions here: role · decree · open-chart · pick-point · clear-point · copy-summary.
  */
-import {L, EN, esc, num, dec, dateText, yearText, provinceName, metresText, termName, kindSwatch, nameHtml, link, plural} from './words.js';
+import {L, EN, esc, num, dec, dateText, yearText, provinceName, metresText, termName, kindSwatch, nameHtml, decreeHtml, decreeTitle, link, plural} from './words.js';
 import {roadState, chanceOf, quietChance, countAhead, changeSince, pointText, allowance, lastDay, FAR_YEARS, ROLES} from './ahead.js';
 import {daysBetween} from './model.js';
 
@@ -61,9 +61,9 @@ function seenHtml(row, meta, decreeYear) {
 
 /* ---------- overview ---------- */
 
-/** The short name of a road that is coming, or the decree's own name (Thai on both pages). */
-export const roadLabel = ({d, row}) => (row?.label ? L(...row.label) : d.name);
-export const roadLabelHtml = (x, cls = '') => (x.row?.label ? `<span${cls ? ` class="${cls}"` : ''}>${esc(roadLabel(x))}</span>` : nameHtml(x.d.name, 'span', cls ? `class="${cls}"` : ''));
+/** The short name of a road that is coming, or the decree's own name (English where one was found). */
+export const roadLabel = ({d, row}) => (row?.label ? L(...row.label) : decreeTitle(d));
+export const roadLabelHtml = (x, cls = '') => (x.row?.label ? `<span${cls ? ` class="${cls}"` : ''}>${esc(roadLabel(x))}</span>` : decreeHtml(x.d, 'span', cls ? `class="${cls}"` : ''));
 
 /** What an agency gives as the time of the road, in words, or null: {when, note, text, past}. Once the day is behind, it says so. */
 export function dueText(project, today = '') {
@@ -286,7 +286,7 @@ export function renderPoint(m) {
   const [title, sub, tone] = verdictHtml(r, rowOf), place = r.district ? L(`${r.district.province === 'BKK' ? 'เขต' : 'อ.'}${r.district.name.replace(/^เขต/, '')} ${provinceName(r.district.province)}`, `${r.district.nameEn}, ${provinceName(r.district.province)}`) : '';
   const lead = r.zones.find(z => roadState(rowOf(z.d))) || r.zones[0];
   const zones = r.zones.slice(0, 5).map(z => { const s = roadState(rowOf(z.d)); return `<li><button type="button" class="decree-row" data-action="decree" data-id="${esc(z.d.id)}">${kindSwatch(z.d.kind)}<span class="decree-name">${roadLabelHtml({d: z.d, row: rowOf(z.d)})}<small>${esc([dateText(z.d.date), z.d.end ? `${termName(z.d.term)} ${dateText(z.d.end)}` : termName(z.d.term), s ? stateName(s) : ''].filter(Boolean).join(' · '))}</small></span><span class="decree-value"><b>${esc(z.verdict === 'in' ? L('ในเขต', 'inside') : z.verdict === 'edge' ? L('ริมเขต', 'at edge') : metresText(z.edge))}</b></span></button></li>`; }).join('');
-  const undrawn = r.undrawn.slice(0, 5).map(d => `<li><button type="button" class="decree-row" data-action="decree" data-id="${esc(d.id)}">${kindSwatch(d.kind)}<span class="decree-name">${nameHtml(d.name)}<small>${esc(`${dateText(d.date)} · ${termName(d.term)}`)}</small></span><span class="decree-value"></span></button></li>`).join('');
+  const undrawn = r.undrawn.slice(0, 5).map(d => `<li><button type="button" class="decree-row" data-action="decree" data-id="${esc(d.id)}">${kindSwatch(d.kind)}<span class="decree-name">${decreeHtml(d)}<small>${esc(`${dateText(d.date)} · ${termName(d.term)}`)}</small></span><span class="decree-value"></span></button></li>`).join('');
   const without = districtMeta ? districtMeta.decrees - districtMeta.decreesWithDistrict : 0;
   return `<article class="decree point"><header class="detail-head"><div class="queue"><button type="button" class="btn quiet back" data-action="clear-point">${L('ภาพรวม', 'Overview')}</button></div>
       <p class="kind-line"><i class="point-mark" aria-hidden="true"></i><span class="data-number">${esc(pointText(r.point))}</span>${place ? `<span>${esc(place)}</span>` : ''}</p>

@@ -11,7 +11,7 @@ export const SEARCH_HINT = 'ลองชื่อถนน เส้นทาง
 export function* searchEntries({data, decrees, provinceName = () => []}) {
   for (const a of data.agencies) yield {id: a.id, kind: 'agency', name: a.th, nameEn: a.en};
   for (const k of data.kinds) yield {id: k.id, kind: 'kind', name: k.th, nameEn: k.en};
-  for (const d of decrees) yield {id: d.id, kind: 'decree', name: d.name || d.title, within: (d.provinces || []).flatMap(provinceName), province: d.provinces?.[0] || '', provinces: d.provinces, weight: Number(String(d.date || '').slice(0, 4)) || 0, row: d};
+  for (const d of decrees) yield {id: d.id, kind: 'decree', name: d.name || d.title, ...(d.note?.name ? {nameEn: d.note.name[0]} : {}), within: (d.provinces || []).flatMap(provinceName), province: d.provinces?.[0] || '', provinces: d.provinces, weight: Number(String(d.date || '').slice(0, 4)) || 0, row: d};
 }
 
 export function searchNote(entry, {data, provinceName = () => []}) {
@@ -25,8 +25,8 @@ export function searchNote(entry, {data, provinceName = () => []}) {
 export const searchAddress = entry => (entry.kind === 'decree' ? `e=decree:${encodeURIComponent(entry.id)}` : `f.${entry.kind}=${encodeURIComponent(entry.id)}`);
 
 /** The files the names come from, and how they are read, for the pictures and titles of shared links. */
-export const SEARCH_FILES = Object.freeze({data: 'data/landexpropriation.json', provinces: 'data/provinces.geojson'});
+export const SEARCH_FILES = Object.freeze({data: 'data/landexpropriation.json', provinces: 'data/provinces.geojson', notes: 'data/decree-notes.json'});
 export function searchContext(f) {
   const names = new Map(f.provinces.features.map(p => [p.id || p.properties.code, [p.properties.name, p.properties.nameEn]]));
-  return {data: f.data, decrees: decodeDecrees(f.data, new Date().toISOString().slice(0, 10)), provinceName: code => names.get(code) || []};
+  return {data: f.data, decrees: decodeDecrees(f.data, new Date().toISOString().slice(0, 10), f.notes), provinceName: code => names.get(code) || []};
 }

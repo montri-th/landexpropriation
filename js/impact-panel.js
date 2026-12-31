@@ -7,7 +7,7 @@
  * is the page's conclusion and says so. Pictures first: a number, a pictogram, a bar; the sentence that explains it is folded.
  * Actions here: role · decree · impact-group · impact-sort · impact-junction · open-chart.
  */
-import {L, EN, esc, num, dec, dateText, yearText, provinceName, metresText, termName, kindSwatch, nameHtml, link, plural} from './words.js';
+import {L, EN, esc, num, dec, dateText, yearText, provinceName, metresText, termName, kindSwatch, nameHtml, decreeHtml, link, plural} from './words.js';
 import {GROUPS, GROUP, KIND, KINDS, GLYPH, PUBLIC, COLLATERAL, impactOf, impactOfAll, roundPeople, gather, opensLand} from './impact.js';
 import {roadState, lineMargin} from './ahead.js';
 import {roadLabelHtml, roadName, renewText, oddsText} from './ahead-panel.js';
@@ -81,7 +81,7 @@ export function localLead({topic, impact, place, today}) {
   return `<section class="aha"><p class="eyebrow">${L('ข้อค้นพบแรก', 'FIRST FINDING')}</p>
     <h2><span class="aha-number data-number">${num(topic.names)}</span><span class="aha-headline">${esc(L(`${place ? `อำเภอใน${place}` : 'อำเภอ'}ถูกระบุใน พ.ร.ฎ. ที่ยังไม่ครบอายุ ณ ${dateText(today)}`, `${plural(topic.names, 'district', 'districts')} ${place ? `in ${place} ` : ''}named by decrees within term on ${dateText(today)}`))}</span></h2>
     ${all?.inside ? `<p class="aha-copy">${esc(L('ในเส้นร่างมี', 'Inside the drafted lines:'))} <strong>${esc(people(all.people))}</strong> ${esc(L('ตามทะเบียนบ้าน และ', 'on the house register, and'))} <strong>${esc(L(`โรงเรียน สถานพยาบาล ศาสนสถาน และหน่วยงานรัฐ ${num(open)} แห่ง`, `${num(open)} schools, clinics, places of worship and public offices`))}</strong></p>` : ''}
-    <p class="aha-secondary">${esc(L('ครบอายุเร็วที่สุด', 'Next to end'))} <strong>${nameHtml(next.name)}</strong> ${esc(L(`${dateText(next.end)} (อีก ${num(days)} วัน)`, `${dateText(next.end)} (${num(days)} ${plural(days, 'day', 'days')} left)`))}</p></section>`;
+    <p class="aha-secondary">${esc(L('ครบอายุเร็วที่สุด', 'Next to end'))} <strong>${decreeHtml(next)}</strong> ${esc(L(`${dateText(next.end)} (อีก ${num(days)} วัน)`, `${dateText(next.end)} (${num(days)} ${plural(days, 'day', 'days')} left)`))}</p></section>`;
 }
 /** The districts named, each with its subdistricts and the decree that names it. */
 export function districtSection({topic, rowOf, limit = 12}) {

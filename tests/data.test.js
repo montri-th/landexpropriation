@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync, statSync} from 'node:fs';
+import {errorOf} from '../scripts/build-line-error.mjs';
+import {lineMargin} from '../js/ahead.js';
 import {decodeDecrees, decodeLines, decodePlaces, pathsOf, boundsOfPaths, termFinding, metres, reachOf, fallsShort, REACH_M} from '../js/model.js';
 
 const at = f => new URL(`../${f}`, import.meta.url);
@@ -207,4 +209,29 @@ test('the map whose printed latitudes are wrong: 19.5 km between its two places,
   const d = metres(line.at, line.at2);
   assert.ok(d > 19000 && d < 20000, String(d));
   assert.deepEqual([reachOf(line, 'draft').reached, reachOf(line, 'aligned').reached, reachOf(line).named], [0, 1, 1]);
+});
+
+test('the error of every line stands beside the way it was read; what was not read is empty, never zero (0.5.2)', () => {
+  const doc = json('data/line-error.json'), at = Object.fromEntries(doc.cols.map((c, i) => [c, i])), byId = new Map(lines.map(l => [l.id, l]));
+  assert.equal(doc.schema, 'citymeter-line-error/1'); assert.equal(doc.rows.length, lines.length); assert.deepEqual(doc.rows, lines.map(errorOf));
+  for (const r of doc.rows) {
+    const line = byId.get(r[at.id]), [by, middle, high] = [r[at.by], r[at.middle], r[at.high]];
+    assert.equal(r[at.allow], lineMargin(line), line.id); assert.equal(Number.isFinite(r[at.moved]), Boolean(line.aligned) && Number.isFinite(line.moved), line.id);
+    if (!by) { assert.deepEqual([middle, high, r[at.readings]], [null, null, 0], line.id); continue; }
+    assert.ok(doc.ways[by] && high >= 0, line.id); if (by === 'dot') assert.equal(middle, null, line.id); else assert.ok(middle >= 0 && (by === 'road' || middle <= high), line.id);
+    if (by === 'ink') assert.ok(r[at.readings] >= 1 && r[at.readings] <= r[at.of] && high === Math.max(...line.sheets.map(s => s.read ?? 0)), line.id);
+  }
+});
+
+test('what was looked up of the decrees within their term: a case not found is never “none”, news without an order says so, a name of our own is marked (0.5.2)', () => {
+  const notes = json('data/decree-notes.json'), told = decodeDecrees(data, '2026-12-31', notes), within = told.filter(d => d.term === 'within');
+  assert.equal(notes.schema, 'citymeter-decree-notes/1'); assert.deepEqual(Object.keys(notes.rows).sort(), within.map(d => d.id).sort(), 'one for each decree within its term on the day it was looked up');
+  assert.equal(told.filter(d => d.note).length, within.length); assert.ok(decrees.every(d => d.note === null));
+  for (const [id, n] of Object.entries(notes.rows)) {
+    const [name, kind, source] = n.name; assert.ok(name.length > 8 && name.length <= 110 && !/[ก-๙]/.test(name), id); assert.ok(['agency', 'media', 'translated'].includes(kind), id); if (kind !== 'translated') assert.match(source, /^https?:\/\//, id);
+    assert.ok(['none_found', 'filed', 'suspended', 'upheld', 'annulled', 'news_only'].includes(n.case.status), id); assert.match(n.on, /^\d{4}-\d\d-\d\d$/);
+    assert.equal(Boolean(n.case.said), n.case.status !== 'none_found', id); if (n.case.said) { assert.match(n.case.said.th, /ยังไม่พบว่าศาลรับฟ้องหรือมีคำสั่ง|เลขคดี/, id); assert.doesNotMatch(n.case.said.en, /[ก-๙]/); assert.match(n.case.url, /^https?:/); }
+    assert.doesNotMatch(JSON.stringify(n), /นาย|นางสาว|นาง[^เ]/, `${id}: nobody is named`);
+  }
+  assert.equal(new Set(Object.values(notes.rows).map(n => n.name[0])).size, within.length);
 });

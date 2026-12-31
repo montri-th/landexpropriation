@@ -14,7 +14,7 @@
  * expropriated, a drafted line is never called the legal boundary, and a term that has run out is a date, not a status.
  * A value comes with its unit, its date and its source, or not at all; a missing one says so in words.
  */
-import {L, esc, num, dec, dateText, provinceName, metresText, methodName, termName, termSentence, TERM_TONE, kindSwatch, nameHtml, link, plural} from './words.js';
+import {L, esc, num, dec, dateText, provinceName, metresText, methodName, termName, termSentence, TERM_TONE, kindSwatch, nameHtml, decreeHtml, decreeTitle, link, plural} from './words.js';
 import {readColor} from './scales.js';
 import {daysBetween, heading, versionOf, reachOf, distanceOf, LOOK_M, REACH_M} from './model.js';
 import {leadHtml, comingSection, workSection, yearsSection, bypassSection, renewText, outlookHtml, checklistHtml, decreeContext} from './ahead-panel.js';
@@ -50,12 +50,12 @@ function firstFinding({finding, total, today, filtered, place, short, role, ahea
   const spread = !place && finding.provinces > 1 && finding.top ? L(`อยู่ใน ${num(finding.provinces)} จังหวัด มากที่สุดที่${provinceName(finding.top.code)} ${num(finding.top.count)} ฉบับ`, `in ${num(finding.provinces)} provinces, most in ${provinceName(finding.top.code)} (${num(finding.top.count)})`) : '';
   return `<section class="aha"><p class="eyebrow">${L('ข้อค้นพบแรก', 'FIRST FINDING')}</p>
     <h2><span class="aha-number data-number">${num(finding.count)}</span><span class="aha-headline">${esc(L(`พ.ร.ฎ. เวนคืนที่ยังไม่ครบอายุ${where} ณ ${dateText(today)}`, `expropriation ${plural(finding.count, 'decree', 'decrees')} still within term ${where} on ${dateText(today)}`))}</span></h2>
-    <p class="aha-copy">${spread ? `${esc(spread)} · ` : ''}${esc(L('ครบอายุเร็วที่สุด', 'next to end'))} <strong>${nameHtml(n.name)}</strong> ${esc(L(`${dateText(n.end)} (อีก ${num(days)} วัน)`, `${dateText(n.end)} (${num(days)} ${plural(days, 'day', 'days')} left)`))}</p>
+    <p class="aha-copy">${spread ? `${esc(spread)} · ` : ''}${esc(L('ครบอายุเร็วที่สุด', 'next to end'))} <strong>${decreeHtml(n)}</strong> ${esc(L(`${dateText(n.end)} (อีก ${num(days)} วัน)`, `${dateText(n.end)} (${num(days)} ${plural(days, 'day', 'days')} left)`))}</p>
     ${ahead ? `<p class="aha-secondary">${esc(L('ครบอายุไม่ได้แปลว่าจบ', 'The end of a term is not the end of a project'))} · ${esc(renewText(ahead.renew))}</p>` : ''}
     <div class="aha-actions"><button type="button" class="btn primary" data-action="decree" data-id="${esc(n.id)}">${L('ดูฉบับนี้บนแผนที่', 'Show it on the map')}</button><button type="button" class="btn quiet" data-action="open-chart" data-id="due">${L('ดูวันครบอายุทุกฉบับ', 'All end dates')}</button></div></section>`;
 }
 
-const decreeRow = (d, line, {value = '', chip = '', sub = ''} = {}) => `<li><button type="button" class="decree-row" data-action="decree" data-id="${esc(d.id)}">${kindSwatch(d.kind)}<span class="decree-name">${nameHtml(d.name)}<small>${esc(sub)}</small></span><span class="decree-value">${chip}${value}</span></button></li>`;
+const decreeRow = (d, line, {value = '', chip = '', sub = ''} = {}) => `<li><button type="button" class="decree-row" data-action="decree" data-id="${esc(d.id)}">${kindSwatch(d.kind)}<span class="decree-name">${decreeHtml(d)}<small>${esc(sub)}</small></span><span class="decree-value">${chip}${value}</span></button></li>`;
 
 function dueSection({finding, today}) {
   if (finding.count < 2) return '';
@@ -194,6 +194,14 @@ function checkBlock(d, line, {version, mapOn, roadsOn, opacity, checks, sheetInd
     ${multi ? `<details class="sheet-fold" open><summary>${esc(L(`ทีละแผ่น (${num(line.sheets.length)})`, `Sheet by sheet (${num(line.sheets.length)})`))}</summary><ol class="sheet-list">${line.sheets.map(s => `<li><button type="button" class="sheet-row" data-action="sheet" data-id="${s.index}" aria-pressed="${sheetIndex === s.index}">${readChip(s.read)}<span>${esc(L(`หน้า ${s.page}`, `Page ${s.page}`))}</span><b class="data-number">${Number.isFinite(s.read) ? esc(metresText(s.read)) : esc(L('วัดไม่ได้', 'not readable'))}</b></button></li>`).join('')}</ol></details>` : ''}</section>`;
 }
 
+/** What was found of a challenge to the decree in court, and why it matters when there is one. “Not found” is never “there is none”. */
+export function courtHtml(note) {
+  const on = dateText(note.on), page = link(note.case.url, L('หน้าที่ใช้ตรวจ', 'the page read'));
+  const text = note.case.said ? L(note.case.said.th, note.case.said.en) : L(`ค้นเมื่อ ${on} ยังไม่พบการฟ้องร้องหรือคำสั่งศาลเรื่องฉบับนี้ แต่อาจมีที่เรายังค้นไม่เจอ`, `Searched on ${on}: no lawsuit or court order about this decree was found. There may be one we have not found.`);
+  const why = note.case.said ? `<br><span class="subtle">${esc(L('ถ้าศาลสั่งระงับหรือเพิกถอน พ.ร.ฎ. โครงการอาจช้าลง หรือเขตที่จะเวนคืนอาจเปลี่ยน', 'If the court suspends or revokes the decree, the project may be delayed or the zone may change.'))}</span>` : '';
+  return `${esc(text)}${note.case.said && page ? ` · ${page}` : ''}${why}`;
+}
+
 /** What an open decree says after the suggestions, in the order each reader needs it. */
 const ORDER = Object.freeze({branch: ['gain', 'outlook', 'who'], land: ['who', 'outlook', 'gain'], bank: ['who', 'outlook'], local: ['who', 'outlook']});
 /** m: {line, today, kinds, agencies, review, version, mapOn, proof, roadsOn, opacity, checks, places, placesOn, position, count, sheetIndex, outlook, impact: {impact, places, group, junction} | null, role, backTo} */
@@ -207,12 +215,13 @@ export function renderDecree(d, m) {
   facts.push([L('พื้นที่', 'Places'), placesHtml(d)]);
   if (d.width) facts.push([L('กว้าง', 'Zone width'), esc(d.width[0] === d.width[1] || d.width[1] == null ? metresText(d.width[0]) : `${metresText(d.width[0])} – ${metresText(d.width[1])}`)]);
   if (d.notice?.length) facts.push([L('เร่งด่วน', 'Urgent notice'), d.notice.map(([date, url]) => link(url, L(`ประกาศ ${dateText(date)}`, `published ${dateText(date)}`)) || esc(dateText(date))).join(' · ')]);
+  if (d.note) facts.push([L('การฟ้องศาล', 'Court challenges'), courtHtml(d.note)]);
   if (review?.news) facts.push([L('ข่าวโครงการ', 'Project news'), link(review.news, `${(() => { try { return new URL(review.news).hostname.replace(/^www\./, ''); } catch { return ''; } })()} · ${dateText(review.newsDate)}`)]);
   const note = {repeal: L('ฉบับนี้เป็นการยกเลิกเขตเดิม', 'This decree repeals an earlier zone'), amend: L('ฉบับนี้แก้ไขฉบับก่อนหน้า', 'This decree amends an earlier one'), corrigendum: L('ฉบับนี้แก้คำผิดของฉบับก่อนหน้า', 'This document corrects an earlier one'), context: L('ฉบับนี้ไม่ได้กำหนดเขตที่ดินบนแผนที่', 'This decree sets no zone on a map')}[d.doc] || '';
   return `<article class="decree"><header class="detail-head">
       <div class="queue"><button type="button" class="btn quiet back" data-action="back">${m.backTo === 'point' ? L('จุดที่เช็ก', 'Point checked') : L('ภาพรวม', 'Overview')}</button>${m.count > 1 ? `<span class="queue-steps"><button type="button" class="btn quiet" data-action="prev"${m.position > 0 ? '' : ' disabled'} aria-label="${esc(L('ฉบับก่อนหน้า', 'Previous decree'))}">‹</button><span class="data-number">${num(m.position + 1)}/${num(m.count)}</span><button type="button" class="btn quiet" data-action="next"${m.position < m.count - 1 ? '' : ' disabled'} aria-label="${esc(L('ฉบับถัดไป', 'Next decree'))}">›</button></span>` : ''}</div>
       <p class="kind-line">${kindSwatch(d.kind)}<span>${esc(kindName(d.kind, kinds))}</span></p>
-      ${nameHtml(d.name, 'h2')}
+      ${decreeHtml(d, 'h2')}${decreeTitle(d) !== d.name ? nameHtml(d.name, 'p', 'class="subtle"') : ''}
       <div class="store-status">${termPill(d)}</div>
       ${note ? `<p class="subtle">${esc(note)}</p>` : ''}
       <div class="detail-actions">${d.pdf ? link(pdfHref(d, line), L(`เปิดราชกิจจานุเบกษา${mapPage(line) ? ` หน้า ${mapPage(line)}` : ''}`, `Open the Royal Gazette${mapPage(line) ? `, page ${mapPage(line)}` : ''}`), 'btn primary') : `<span class="hint">${esc(L(`ยังไม่มีลิงก์ตรง ค้นในเว็บราชกิจจานุเบกษาด้วย ${d.cite}`, `No direct link yet; search the Royal Gazette for ${d.cite}`))}</span>`}</div>
