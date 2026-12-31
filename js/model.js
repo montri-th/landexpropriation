@@ -36,14 +36,15 @@ export const termOf = (end, today) => (!end ? 'unknown' : end > today ? 'within'
 /** Whole days from `a` to `b` (ISO dates). */
 export const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 
-/** Column rows → decree objects with their term on `today`. */
-export function decodeDecrees(raw, today) {
+/** Column rows → decree objects with their term on `today`, and what was looked up for them (`note`, data/decree-notes.json). */
+export function decodeDecrees(raw, today, notes = null) {
   const at = Object.fromEntries(raw.cols.map((c, i) => [c, i]));
   return raw.rows.map((r, index) => {
     const d = {index};
     for (const c of raw.cols) d[c] = r[at[c]];
     d.term = termOf(d.end, today);
     d.year = Number(d.date.slice(0, 4));
+    d.note = notes?.rows?.[d.id] || null;
     return d;
   });
 }

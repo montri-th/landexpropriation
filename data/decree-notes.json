@@ -1,0 +1,404 @@
+{
+ "schema": "citymeter-decree-notes/1",
+ "dataset": "CityMETER Land Expropriation",
+ "covers": "decrees within their term on 31 December 2026",
+ "checkedOn": "2026-12-31",
+ "note": {
+  "th": "ค้นจากหน้าเว็บสาธารณะเมื่อวันที่ใน on: none_found แปลว่าค้นแล้วยังไม่พบการฟ้องร้องเรื่องฉบับนั้น แต่อาจมีที่ยังค้นไม่เจอ · news_only มีข่าวแต่ยังไม่พบว่าศาลรับฟ้องหรือมีคำสั่ง · ชื่ออังกฤษที่เป็น translated เราแปลเอง",
+  "en": "Looked up on public pages on the day in `on`. none_found: no case that names the decree was found, which does not mean there is none. news_only: there is news, but no case number or court order was found. A name marked translated is our own."
+ },
+ "rows": {
+  "EXD-TH-0013": {
+   "name": [
+    "The MRT Orange Line (Bang Khun Non - Thailand Cultural Centre)",
+    "agency",
+    "https://www.mrta.co.th/en/the-orange-line/27855"
+   ],
+   "case": {
+    "status": "news_only",
+    "url": "https://www.thansettakij.com/real-estate/603477",
+    "said": {
+     "th": "มีข่าวเมื่อ 5 ส.ค. 2567 ว่าชุมชนประชาสงเคราะห์เตรียมฟ้องศาลปกครองเรื่องขั้นตอนออก พ.ร.ฎ. ยังไม่พบว่าศาลรับฟ้องหรือมีคำสั่ง",
+     "en": "News of 5 August 2024: the Pracha Songkhro community was preparing to take the way the decree was made to the Administrative Court. We found no sign that the court has taken it up or ruled."
+    }
+   },
+   "state": [
+    "building",
+    "https://www.drt.go.th/public-relations/%E0%B8%82%E0%B8%A3-%E0%B8%A5%E0%B8%87%E0%B8%9E%E0%B8%B7%E0%B9%89%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%95%E0%B8%B4%E0%B8%94%E0%B8%95%E0%B8%B2%E0%B8%A1-%E0%B8%A3%E0%B8%96%E0%B9%84"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0015": {
+   "name": [
+    "Highway 290 and Highway 2 Interchange, Nakhon Ratchasima",
+    "translated",
+    "https://thaipublica.org/wp-content/uploads/2024/02/%E0%B8%A1%E0%B8%95%E0%B8%B4-%E0%B8%84%E0%B8%A3%E0%B8%A1-6-%E0%B8%81%E0%B8%B8%E0%B8%A1%E0%B8%A0%E0%B8%B2%E0%B8%9E%E0%B8%B1%E0%B8%99%E0%B8%98%E0%B9%8C-2567.pdf#page=16"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://thaipublica.org/wp-content/uploads/2024/02/%E0%B8%A1%E0%B8%95%E0%B8%B4-%E0%B8%84%E0%B8%A3%E0%B8%A1-6-%E0%B8%81%E0%B8%B8%E0%B8%A1%E0%B8%A0%E0%B8%B2%E0%B8%9E%E0%B8%B1%E0%B8%99%E0%B8%98%E0%B9%8C-2567.pdf#page=16"
+   },
+   "state": [
+    "unknown",
+    "https://www.doh.go.th/index.php/content/download/detail/5814"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0016": {
+   "name": [
+    "Road No.A, Sa Kaeo Town Plan, Sa Kaeo Province",
+    "agency",
+    "https://www.otp.go.th/uploads/tiny_uploads/PDF/2568-06/POTP-25062025-ActionPlanforTransport_Eng.pdf"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.reic.or.th/Upload/%E0%B8%9E%E0%B8%A3%E0%B8%B0%E0%B8%A3%E0%B8%B2%E0%B8%8A%E0%B8%81%E0%B8%A4%E0%B8%A9%E0%B8%8E%E0%B8%B5%E0%B8%81%E0%B8%B2%E0%B8%81%E0%B8%B3%E0%B8%AB%E0%B8%99%E0%B8%94%E0%B9%80%E0%B8%82%E0%B8%95%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%94%E0%B8%B4%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%88%E0%B8%B0%E0%B9%80%E0%B8%A7%E0%B8%99%E0%B8%84%E0%B8%B7%E0%B8%99%E0%B9%83%E0%B8%99%E0%B8%97%E0%B9%89%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%95%E0%B8%B3%E0%B8%9A%E0%B8%A5%E0%B8%AA%E0%B8%A3%E0%B8%B0%E0%B9%81%E0%B8%81%E0%B9%89%E0%B8%A7%E0%B9%81%E0%B8%A5%E0%B8%B0%E0%B8%95%E0%B8%B3%E0%B8%9A%E0%B8%A5%E0%B8%97%E0%B9%88%E0%B8%B2%E0%B9%80%E0%B8%81%E0%B8%A9%E0%B8%A1%E0%B8%AD%E0%B8%B3%E0%B9%80%E0%B8%A0%E0%B8%AD%E0%B9%80%E0%B8%A1%E0%B8%B7%E0%B8%AD%E0%B8%87%E0%B8%AA%E0%B8%A3%E0%B8%B0%E0%B9%81%E0%B8%81%E0%B9%89%E0%B8%A7%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%AA%E0%B8%A3%E0%B8%B0%E0%B9%81%E0%B8%81%E0%B9%89%E0%B8%A7_66833_1681109335_09153.pdf#page=2"
+   },
+   "state": [
+    "building",
+    "https://mgronline.com/business/detail/9690000091998"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0018": {
+   "name": [
+    "Highway 2–Na Tha Railway Station Link Road",
+    "translated",
+    "https://www.reic.or.th/Upload/%E0%B8%9E%E0%B8%A3%E0%B8%B0%E0%B8%A3%E0%B8%B2%E0%B8%8A%E0%B8%81%E0%B8%A4%E0%B8%A9%E0%B8%8E%E0%B8%B5%E0%B8%81%E0%B8%B2%E0%B8%81%E0%B8%B3%E0%B8%AB%E0%B8%99%E0%B8%94%E0%B9%80%E0%B8%82%E0%B8%95%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%94%E0%B8%B4%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%88%E0%B8%B0%E0%B9%80%E0%B8%A7%E0%B8%99%E0%B8%84%E0%B8%B7%E0%B8%99%E0%B9%83%E0%B8%99%E0%B8%97%E0%B9%89%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%95%E0%B8%B3%E0%B8%9A%E0%B8%A5%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%81%E0%B8%AD%E0%B8%A1%E0%B9%80%E0%B8%81%E0%B8%B2%E0%B8%B0%E0%B8%AD%E0%B8%B3%E0%B9%80%E0%B8%A0%E0%B8%AD%E0%B9%80%E0%B8%A1%E0%B8%B7%E0%B8%AD%E0%B8%87%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%84%E0%B8%B2%E0%B8%A2%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%84%E0%B8%B2%E0%B8%A2%E0%B8%9E_95218_1681109389_1697.pdf#page=2"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.reic.or.th/Upload/%E0%B8%9E%E0%B8%A3%E0%B8%B0%E0%B8%A3%E0%B8%B2%E0%B8%8A%E0%B8%81%E0%B8%A4%E0%B8%A9%E0%B8%8E%E0%B8%B5%E0%B8%81%E0%B8%B2%E0%B8%81%E0%B8%B3%E0%B8%AB%E0%B8%99%E0%B8%94%E0%B9%80%E0%B8%82%E0%B8%95%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%94%E0%B8%B4%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%88%E0%B8%B0%E0%B9%80%E0%B8%A7%E0%B8%99%E0%B8%84%E0%B8%B7%E0%B8%99%E0%B9%83%E0%B8%99%E0%B8%97%E0%B9%89%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%95%E0%B8%B3%E0%B8%9A%E0%B8%A5%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%81%E0%B8%AD%E0%B8%A1%E0%B9%80%E0%B8%81%E0%B8%B2%E0%B8%B0%E0%B8%AD%E0%B8%B3%E0%B9%80%E0%B8%A0%E0%B8%AD%E0%B9%80%E0%B8%A1%E0%B8%B7%E0%B8%AD%E0%B8%87%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%84%E0%B8%B2%E0%B8%A2%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%84%E0%B8%B2%E0%B8%A2%E0%B8%9E_95218_1681109389_1697.pdf#page=2"
+   },
+   "state": [
+    "unknown",
+    "https://www.reic.or.th/Upload/%E0%B8%9E%E0%B8%A3%E0%B8%B0%E0%B8%A3%E0%B8%B2%E0%B8%8A%E0%B8%81%E0%B8%A4%E0%B8%A9%E0%B8%8E%E0%B8%B5%E0%B8%81%E0%B8%B2%E0%B8%81%E0%B8%B3%E0%B8%AB%E0%B8%99%E0%B8%94%E0%B9%80%E0%B8%82%E0%B8%95%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%94%E0%B8%B4%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%88%E0%B8%B0%E0%B9%80%E0%B8%A7%E0%B8%99%E0%B8%84%E0%B8%B7%E0%B8%99%E0%B9%83%E0%B8%99%E0%B8%97%E0%B9%89%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%95%E0%B8%B3%E0%B8%9A%E0%B8%A5%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%81%E0%B8%AD%E0%B8%A1%E0%B9%80%E0%B8%81%E0%B8%B2%E0%B8%B0%E0%B8%AD%E0%B8%B3%E0%B9%80%E0%B8%A0%E0%B8%AD%E0%B9%80%E0%B8%A1%E0%B8%B7%E0%B8%AD%E0%B8%87%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%84%E0%B8%B2%E0%B8%A2%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%AB%E0%B8%99%E0%B8%AD%E0%B8%87%E0%B8%84%E0%B8%B2%E0%B8%A2%E0%B8%9E_95218_1681109389_1697.pdf#page=2"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0019": {
+   "name": [
+    "Phet Kasem–Suk Sawat Road and Link to Kanchanaphisek Road",
+    "translated",
+    "https://www.ryt9.com/s/prg/12819538"
+   ],
+   "case": {
+    "status": "news_only",
+    "url": "https://www.thaipost.net/x-cite-news/728269/",
+    "said": {
+     "th": "มีข่าวเมื่อ 24 ม.ค. 2568 ว่าประชาชน 5 เขตมอบอำนาจให้ฟ้องศาลปกครองสูงสุดเพื่อขอระงับ พ.ร.ฎ. ยังไม่พบว่าศาลรับฟ้องหรือมีคำสั่ง",
+     "en": "News of 24 January 2025: residents of five districts gave authority to sue at the Supreme Administrative Court to have the decree suspended. We found no sign that the court has taken it up or ruled."
+    }
+   },
+   "state": [
+    "acquiring",
+    "https://www.thansettakij.com/real-estate/669177"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0021": {
+   "name": [
+    "National Highway No. 377 (Maung Ang-Thong Bypass)",
+    "media",
+    "https://www.ryt9.com/en/cabe/266717"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://angthong.doh.go.th/content/12727"
+   },
+   "state": [
+    "building",
+    "https://angthong.doh.go.th/content/12727"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0022": {
+   "name": [
+    "Intercity Highway No. 7 construction project, extension connecting U-Tapao Airport",
+    "agency",
+    "https://www.otp.go.th/uploads/tiny_uploads/PDF/2568-06/POTP-25062025-ActionPlanforTransport_Eng.pdf"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.prd.go.th/th/content/category/detail/id/39/iid/411321"
+   },
+   "state": [
+    "building",
+    "https://www.dailynews.co.th/news/5703435/"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0023": {
+   "name": [
+    "Lampang Eastern Bypass (Highway 127)",
+    "translated",
+    "https://radiolampang.prd.go.th/th/content/category/detail/id/9/iid/231191"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.reic.or.th/Upload/3_71125_1694141565_31215.pdf#page=4"
+   },
+   "state": [
+    "building",
+    "https://www.doh.go.th/procurement/380571"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0025": {
+   "name": [
+    "Kathu – Patong Expressway Project, Phuket Province",
+    "agency",
+    "https://image.makewebeasy.net/makeweb/0/u2irzswt8/Document/ENG_65_06_22_%E0%B8%82%E0%B9%89%E0%B8%AD%E0%B8%A1%E0%B8%B9%E0%B8%A5%E0%B8%A3%E0%B9%88%E0%B8%B2%E0%B8%87%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%81%E0%B8%B2%E0%B8%A8_RFP_%E0%B8%AA%E0%B8%B1%E0%B8%8D%E0%B8%8D%E0%B8%B2_%E0%B8%AA%E0%B8%B3%E0%B8%AB%E0%B8%A3%E0%B8%B1%E0%B8%9A%E0%B8%87%E0%B8%B2%E0%B8%99_MS_Final.pdf?v=202012190947#page=4"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.thephuketnews.com/cabinet-approves-new-financing-model-for-patong-tunnel-97477.php"
+   },
+   "state": [
+    "unknown",
+    "https://www.pattayamail.com/thailandnews/phukets-3-98km-expressway-linking-kathu-and-patong-targets-2032-opening-574069"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0037": {
+   "name": [
+    "Chalong Rat Expressway Extension Project (Chatu Chot - Lam Luk Ka)",
+    "agency",
+    "https://www.otp.go.th/uploads/tiny_uploads/PDF/2568-06/POTP-25062025-ActionPlanforTransport_Eng.pdf"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://exat-cexproject.com/"
+   },
+   "state": [
+    "building",
+    "https://www.dailynews.co.th/news/5888457/"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0051": {
+   "name": [
+    "Trang Airport Development Project",
+    "agency",
+    "https://www.otp.go.th/uploads/tiny_uploads/PDF/2568-06/POTP-25062025-ActionPlanforTransport_Eng.pdf#page=123"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://radiotrang.prd.go.th/th/content/category/detail/id/1592/iid/522765"
+   },
+   "state": [
+    "acquiring",
+    "https://trang.prd.go.th/th/content/category/detail/id/33/iid/563529"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0053": {
+   "name": [
+    "Highway 3342 Widening, Wang Khon–Bo Phloi",
+    "translated",
+    "https://infocenter.oic.go.th/FILEWEB/CABINFOCENTER3/DRAWER038/GENERAL/DATA0005/00005749.PDF#page=5"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://infocenter.oic.go.th/FILEWEB/CABINFOCENTER3/DRAWER038/GENERAL/DATA0005/00005749.PDF#page=5"
+   },
+   "state": [
+    "unknown",
+    "https://www.doh.go.th/index.php/procurement-plan-detail/49330"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0055": {
+   "name": [
+    "Road C, Lom Sak City Plan, Phetchabun Province",
+    "agency",
+    "https://www.otp.go.th/uploads/tiny_uploads/PDF/2568-06/POTP-25062025-ActionPlanforTransport_Eng.pdf#page=130"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://drr-korlomsak.com/pic/69/%E0%B8%81.%E0%B8%A2.69/100-150%20%E0%B8%81.%E0%B8%A2.69.pdf#page=1"
+   },
+   "state": [
+    "building",
+    "https://siamrath.co.th/auto/158769"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0056": {
+   "name": [
+    "Widening of Highways 2085 and 2178 in Si Sa Ket",
+    "translated",
+    "https://www.tcijthai.com/news/2021/05/current/11625"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://doh.go.th/content/download/99341#page=8"
+   },
+   "state": [
+    "unknown",
+    "https://doh.go.th/content/download/99341#page=8"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0057": {
+   "name": [
+    "Hat Yai Eastern Ring Road (Highway 425), Ban Phru–Hat Yai Airport Access Road",
+    "translated",
+    "https://www.matichon.co.th/economy/news_5954018"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://infocenter.oic.go.th/%E0%B8%81%E0%B8%A3%E0%B8%B0%E0%B8%97%E0%B8%A3%E0%B8%A7%E0%B8%87%E0%B8%84%E0%B8%A1%E0%B8%99%E0%B8%B2%E0%B8%84%E0%B8%A1/topic-detail.php?conid=4743952"
+   },
+   "state": [
+    "building",
+    "https://www.matichon.co.th/economy/news_5954018"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0058": {
+   "name": [
+    "Sukhaphiban 5–Nimit Mai Link Road",
+    "translated",
+    "https://www.reic.or.th/Upload/6_59616_1665539776_72358.pdf#page=4"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://webportal.bangkok.go.th/yota/page/sub/24257/-/0/info/547721"
+   },
+   "state": [
+    "building",
+    "https://www.livingpop.com/theprak-road-extension-sukhaphiban-5-to-outer-ring-2571/"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0059": {
+   "name": [
+    "Highway No. 9 (Ban Bang Toei) - meeting Highway No. 3214 (Ban Phrao)",
+    "agency",
+    "https://www.otp.go.th/uploads/tiny_uploads/PDF/2568-06/POTP-25062025-ActionPlanforTransport_Eng.pdf"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://doh.go.th/content/download/388718#page=14"
+   },
+   "state": [
+    "building",
+    "https://www.fm91bkk.com/newsarticle/71435"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0069": {
+   "name": [
+    "Highway No. 23 crossing Highway No. 232 (Muang Roi-Et Ring Road)",
+    "media",
+    "https://www.ryt9.com/en/cabe/276981"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.doh.go.th/index.php/content/download/detail/5814#page=6"
+   },
+   "state": [
+    "building",
+    "https://www.doh.go.th/index.php/content/download/detail/5814#page=6"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0070": {
+   "name": [
+    "Routes Kor. 7, Ngor. 8, and Jor. and linkage roads according to Udon Thani City Plan",
+    "media",
+    "https://www.ryt9.com/en/cabe/276981"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.thansettakij.com/real-estate/599517"
+   },
+   "state": [
+    "acquiring",
+    "https://www.govserv.org/TH/Bangkok/1524384887808888/%E0%B8%AA%E0%B8%B3%E0%B8%99%E0%B8%B1%E0%B8%81%E0%B8%81%E0%B8%8E%E0%B8%AB%E0%B8%A1%E0%B8%B2%E0%B8%A2-%E0%B8%81%E0%B8%A3%E0%B8%A1%E0%B8%97%E0%B8%B2%E0%B8%87%E0%B8%AB%E0%B8%A5%E0%B8%A7%E0%B8%87%E0%B8%8A%E0%B8%99%E0%B8%9A%E0%B8%97"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0071": {
+   "name": [
+    "Double track railway project Khon Kaen - Nong Khai section",
+    "agency",
+    "https://www.otp.go.th/uploads/tiny_uploads/PDF/2568-06/POTP-25062025-ActionPlanforTransport_Eng.pdf"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.drt.go.th/public-relations/%E0%B8%82%E0%B8%A3-%E0%B8%A5%E0%B8%87%E0%B8%9E%E0%B8%B7%E0%B9%89%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%AD%E0%B8%B8%E0%B8%94%E0%B8%A3%E0%B8%98%E0%B8%B2%E0%B8%99%E0%B8%B5-%E0%B8%95%E0%B8%B4"
+   },
+   "state": [
+    "building",
+    "https://www.drt.go.th/public-relations/%E0%B8%82%E0%B8%A3-%E0%B8%A5%E0%B8%87%E0%B8%9E%E0%B8%B7%E0%B9%89%E0%B8%99%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%AD%E0%B8%B8%E0%B8%94%E0%B8%A3%E0%B8%98%E0%B8%B2%E0%B8%99%E0%B8%B5-%E0%B8%95%E0%B8%B4"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0093": {
+   "name": [
+    "Road Cho 13 and the Huai Yai–Motorway 7 Link, Chon Buri",
+    "translated",
+    "https://www.bangkokbiznews.com/news/news-update/1198102"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.bangkokbiznews.com/news/news-update/1198102"
+   },
+   "state": [
+    "acquiring",
+    "https://www.govserv.org/TH/Bangkok/1524384887808888/%E0%B8%AA%E0%B8%B3%E0%B8%99%E0%B8%B1%E0%B8%81%E0%B8%81%E0%B8%8E%E0%B8%AB%E0%B8%A1%E0%B8%B2%E0%B8%A2-%E0%B8%81%E0%B8%A3%E0%B8%A1%E0%B8%97%E0%B8%B2%E0%B8%87%E0%B8%AB%E0%B8%A5%E0%B8%A7%E0%B8%87%E0%B8%8A%E0%B8%99%E0%B8%9A%E0%B8%97"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0094": {
+   "name": [
+    "The MRT Purple Line (Tao Poon - Rat Burana (Kanchanaphisek Road))",
+    "agency",
+    "https://www.mrta.co.th/en/rat-burana"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.mrta.co.th/en/rat-burana"
+   },
+   "state": [
+    "building",
+    "https://www.mrta.co.th/en/news-release/33812"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0115": {
+   "name": [
+    "Khlong Tong drainage canal",
+    "media",
+    "https://www.ryt9.com/en/cabe/280712"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://www.moac.go.th/command-preview-471091791796"
+   },
+   "state": [
+    "building",
+    "https://www.thaigov.go.th/th/news/166712"
+   ],
+   "on": "2026-12-31"
+  },
+  "EXD-TH-0116": {
+   "name": [
+    "Lam Huai Bon Reservoir Irrigation Water Delivery System",
+    "translated",
+    "https://ratchakitcha.soc.go.th/documents/106526.pdf"
+   ],
+   "case": {
+    "status": "none_found",
+    "url": "https://ratchakitcha.soc.go.th/documents/106526.pdf"
+   },
+   "state": [
+    "unknown",
+    "https://rid7.rid.go.th/th/news/101329"
+   ],
+   "on": "2026-12-31"
+  }
+ }
+}

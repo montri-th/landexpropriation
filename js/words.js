@@ -34,6 +34,10 @@ export const plural = (n, one, many) => (Number(n) === 1 ? one : many);
 /** A name as the gazette writes it: Thai on both pages, marked so a screen reader reads it as Thai. */
 export const nameHtml = (text, tag = 'span', attrs = '') => `<${tag}${EN ? ' lang="th" translate="no"' : ''}${attrs ? ` ${attrs}` : ''}>${esc(text)}</${tag}>`;
 
+/** What a decree is called: its English name on the English page where one was found (data/decree-notes.json), else as the gazette writes it. */
+export const decreeTitle = d => (EN && d.note?.name ? d.note.name[0] : d.name);
+export const decreeHtml = (d, tag = 'span', attrs = '') => (EN && d.note?.name ? `<${tag}${attrs ? ` ${attrs}` : ''}>${esc(d.note.name[0])}</${tag}>` : nameHtml(d.name, tag, attrs));
+
 const safeURL = value => { try { const u = new URL(value); return u.protocol === 'https:' && !/(^|\.)github(usercontent)?\.com$/.test(u.hostname) ? u.href : ''; } catch { return ''; } };
 export function link(url, label, cls = 'source-link') {
   const u = safeURL(url);

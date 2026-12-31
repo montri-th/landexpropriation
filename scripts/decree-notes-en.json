@@ -1,0 +1,13 @@
+{
+ "about": "What the news says of a decree with no court order found yet, in both languages, without anyone's name. scripts/build-decree-notes.py puts each beside its decree.",
+ "cases": {
+  "EXD-TH-0013": {
+   "th": "มีข่าวเมื่อ 5 ส.ค. 2567 ว่าชุมชนประชาสงเคราะห์เตรียมฟ้องศาลปกครองเรื่องขั้นตอนออก พ.ร.ฎ. ยังไม่พบว่าศาลรับฟ้องหรือมีคำสั่ง",
+   "en": "News of 5 August 2024: the Pracha Songkhro community was preparing to take the way the decree was made to the Administrative Court. We found no sign that the court has taken it up or ruled."
+  },
+  "EXD-TH-0019": {
+   "th": "มีข่าวเมื่อ 24 ม.ค. 2568 ว่าประชาชน 5 เขตมอบอำนาจให้ฟ้องศาลปกครองสูงสุดเพื่อขอระงับ พ.ร.ฎ. ยังไม่พบว่าศาลรับฟ้องหรือมีคำสั่ง",
+   "en": "News of 24 January 2025: residents of five districts gave authority to sue at the Supreme Administrative Court to have the decree suspended. We found no sign that the court has taken it up or ruled."
+  }
+ }
+}

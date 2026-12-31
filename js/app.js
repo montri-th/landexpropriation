@@ -37,7 +37,7 @@ import {aheadHtml, comingHtml, trafficHtml} from './ahead-charts.js';
 import {renderPoint, rolesHtml, decreeSummary, pointSummary, dueText, stateName, statePill, roadLabel, ROLE_TEXT} from './ahead-panel.js';
 import {ROLES, roadsNotThere, roadsAhead, roadState, zoneHighways, decodeHighways, linesOf, decodeDistricts, areasOf, checkPoint, parsePoint, pointText, peopleOf} from './ahead.js';
 import {installAheadLayers} from './ahead-map.js';
-import {L, EN, esc, num, dateText, yearText, provinceName, metresText, methodName, termName, kindSwatch, kindToken, CHECK_TOKEN, nameHtml, link, plural} from './words.js';
+import {L, EN, esc, num, dateText, yearText, provinceName, metresText, methodName, termName, kindSwatch, kindToken, CHECK_TOKEN, nameHtml, decreeHtml, decreeTitle, link, plural} from './words.js';
 import {topicOf, provincesOf} from './topics.js';
 import {GROUP, impactOf, placesOf} from './impact.js';
 import {roleAnswer, whoLines, growthHtml, FIRST_GROUP} from './impact-panel.js';
@@ -216,7 +216,7 @@ function selectDecree(id, {fit = true} = {}) {
   loadAround();
   loadImpactPlaces();
   const d = state.byId.get(id);
-  announce(d.name);
+  announce(decreeTitle(d));
 }
 function closeDecree() {
   // A decree opened from a checked point goes back to that point.
@@ -475,7 +475,7 @@ function renderPanel() {
   $('panel').classList.toggle('mode-decree', Boolean(d));
   $('panel').classList.toggle('mode-point', !d && state.panel.mode === 'point');
   $('crumbs').innerHTML = renderBreadcrumb(crumbs);
-  document.title = pageTitle(d ? d.name : state.panel.mode === 'point' ? L('เช็กที่ดิน', 'Land check') : province ? `${L('เขตสำรวจเวนคืน', 'Land Expropriation')} ${provinceName(province)}` : 'Land Expropriation');
+  document.title = pageTitle(d ? decreeTitle(d) : state.panel.mode === 'point' ? L('เช็กที่ดิน', 'Land check') : province ? `${L('เขตสำรวจเวนคืน', 'Land Expropriation')} ${provinceName(province)}` : 'Land Expropriation');
   renderMapAha();
 }
 /** The first finding on the map of a phone, while the sheet is closed. */
@@ -486,7 +486,7 @@ function renderMapAha() {
   if (d) {
     const row = rowOf(d), road = state.role === 'branch' ? roadState(row) : null, due = dueText(row?.project, state.today);
     const line = road ? `${statePill(road)} ${esc(due ? due.text : row.today === undefined || road === 'widen' ? '' : L(`มีถนนแล้ว ${num(Math.round(row.today * 100))}% ของแนว`, `${num(Math.round(row.today * 100))}% of it has a road`))}` : `${termPill(d)} ${esc(d.end ? dateText(d.end) : '')}`;
-    el.innerHTML = `<div>${nameHtml(d.name, 'h2')}<p>${line}</p></div><button type="button" class="btn primary" data-open-panel>${L('ข้อมูล', 'Details')}</button>`;
+    el.innerHTML = `<div>${decreeHtml(d, 'h2')}<p>${line}</p></div><button type="button" class="btn primary" data-open-panel>${L('ข้อมูล', 'Details')}</button>`;
   } else if (state.panel.mode === 'point' && state.result) {
     const z = state.result.zones[0], title = state.result.verdict === 'in' ? L('อยู่ในเขตสำรวจ', 'Inside a survey zone') : state.result.verdict === 'edge' ? L('อยู่ริมเขต', 'At the edge of a zone') : z ? L(`อยู่นอกเขต ห่าง ${metresText(z.edge)}`, `Outside, ${metresText(z.edge)} away`) : L('ไม่พบเขตที่วาดแล้วในรัศมี 2 กม.', 'No drawn zone within 2 km');
     el.innerHTML = `<div><h2>${esc(title)}</h2><p class="data-number">${esc(pointText(state.point))}</p></div><button type="button" class="btn primary" data-open-panel>${L('ผลเต็ม', 'Full result')}</button>`;
@@ -623,7 +623,7 @@ function renderTable() {
   const rows = state.scope, start = state.page * PAGE, page = rows.slice(start, start + PAGE);
   $('result-rows').innerHTML = page.map(d => {
     const line = lineOf(d), a = state.agencies.get(d.agency), k = state.kinds.get(d.kind), c = readColor(line?.off), r = reachOf(line, state.version);
-    return `<tr><td><button type="button" class="row-name" data-action="decree" data-id="${esc(d.id)}">${nameHtml(d.name)}</button></td>
+    return `<tr><td><button type="button" class="row-name" data-action="decree" data-id="${esc(d.id)}">${decreeHtml(d)}</button></td>
       <td>${kindSwatch(d.kind)} ${esc(L(k.th, k.en))}</td><td>${esc(d.provinces.map(provinceName).join(' · ') || '—')}</td><td>${esc(a ? L(a.th, a.en) : '—')}</td>
       <td class="nowrap">${esc(dateText(d.date))}</td><td class="nowrap">${d.end ? `${esc(dateText(d.end))}<small>${esc(termName(d.term))}</small>` : '—'}</td>
       <td>${line ? esc(methodName(line.method)) : esc(L('ยังไม่มีเส้น', 'No line yet'))}</td>
@@ -873,10 +873,10 @@ function updatePins() {
   if (!state.pins) return;
   const open = current(), loud = loudLines(), rows = [], context = [];
   for (const d of state.drawn) {
-    const line = lineOf(d), [lng, lat] = pointOf(line, state.version), row = {id: d.id, lng, lat, name: d.name};
+    const line = lineOf(d), [lng, lat] = pointOf(line, state.version), row = {id: d.id, lng, lat, name: decreeTitle(d)};
     if (open ? d.id === open.id : loud ? loud.has(d.id) : true) rows.push(row); else context.push(row);
   }
-  if (open && lineOf(open) && !rows.length) { const [lng, lat] = pointOf(lineOf(open), state.version); rows.push({id: open.id, lng, lat, name: open.name}); }
+  if (open && lineOf(open) && !rows.length) { const [lng, lat] = pointOf(lineOf(open), state.version); rows.push({id: open.id, lng, lat, name: decreeTitle(open)}); }
   state.pins.update(checking() ? [] : rows, {contextRows: checking() ? [] : context});
   state.pins.select(open?.id || '');
 }
@@ -903,7 +903,7 @@ function initMap() {
     describe: row => {
       const d = state.byId.get(row.id), loud = loudLines(), x = loud?.get(d.id), road = x?.x, due = dueText(road?.project, state.today), name = roadLabel({d, row: rowOf(d)});
       const when = road ? (road.count ? yearText(road.count.slice(0, 4)) : '') : x && d.end && state.role !== 'local' ? L(`${x.thick ? 'ถึง' : 'ครบแล้ว'} ${dateText(d.end.slice(0, 7))}`, `${x.thick ? 'until' : 'ended'} ${dateText(d.end.slice(0, 7))}`) : '';
-      return {label: [d.name, road ? stateName(road.state) : termName(d.term), due ? due.text : d.end ? dateText(d.end) : ''].filter(Boolean).join(' · '), shortLabel: shortName([when, x ? name : d.name].filter(Boolean).join(' · ')), color: kindColor(d.kind), priority: isThick(d, loud) ? 2 : 1};
+      return {label: [decreeTitle(d), road ? stateName(road.state) : termName(d.term), due ? due.text : d.end ? dateText(d.end) : ''].filter(Boolean).join(' · '), shortLabel: shortName([when, x ? name : decreeTitle(d)].filter(Boolean).join(' · ')), color: kindColor(d.kind), priority: isThick(d, loud) ? 2 : 1};
     },
     onSelect: r => selectDecree(r.id), onHover: r => { state.linesLayer?.hover(r ? state.byId.get(r.id).index : -1, state.version); renderRayStatus(r ? [r.id] : []); },
     onLayout: () => renderMapStatus(),
@@ -1079,6 +1079,7 @@ const PARTIAL = {
   'data/highways.json': ['แนวทางหลวงที่นับรถ', 'แผนที่ไม่แสดงทางหลวงใกล้เขต และผลเช็กที่ดินไม่มีจำนวนรถ', 'Counted highways', 'The map shows no highways near a zone, and a land check has no traffic'],
   'data/districts.json': ['กรอบอำเภอ', 'ผลเช็กที่ดินไม่บอกอำเภอและฉบับที่ยังไม่มีเส้น', 'District frames', 'A land check does not name the district or its decrees without a line'],
   'data/impact.json': ['ผลกระทบ', 'แผงไม่บอกว่าใครอยู่ในเขตและใครน่าจะได้โอกาส รายการ พ.ร.ฎ. ยังครบ', 'Impact', 'The panel does not say who stands in a zone or who stands to gain; the decrees are complete'],
+  'data/decree-notes.json': ['การฟ้องศาลและชื่ออังกฤษ', 'แผงของแต่ละฉบับไม่บอกเรื่องการฟ้องศาล ส่วนอื่นยังครบ', 'Court challenges and English names', 'A decree’s panel does not say whether a court challenge was found; the rest is complete'],
   'data/impact-places.json': ['สถานที่ในเขต', 'แผนที่ไม่แสดงสถานที่ในเขต จำนวนในแผงยังครบ', 'Places in the zones', 'The map shows no places in a zone; the counts in the panel are complete'],
   'people': ['ประมาณการประชากร', 'แผงไม่แสดงคนรอบแนวถึงปี 2573', 'Population projection', 'The panel does not show the people around a zone to 2030'],
   'trend': ['จำนวนฉบับรายปี', 'กราฟรายปีไม่แสดง ส่วนอื่นยังครบ', 'Decrees by year', 'The yearly chart is missing; the rest is complete'],
@@ -1090,7 +1091,7 @@ function partial(key) {
 }
 function indexData(today) {
   state.today = today;
-  state.decrees = decodeDecrees(state.data, today);
+  state.decrees = decodeDecrees(state.data, today, state.notes);
   if (!state.lines.length) for (const d of state.decrees) d.line = null;
   state.byId = new Map(state.decrees.map(d => [d.id, d]));
   state.agencies = new Map(state.data.agencies.map(a => [a.id, a]));
@@ -1101,7 +1102,7 @@ function indexData(today) {
 
 async function init() {
   try {
-    const resources = ['data/landexpropriation.json', 'data/boundaries.json', 'data/provinces.geojson', 'data/ahead.json', 'data/impact.json'];
+    const resources = ['data/landexpropriation.json', 'data/boundaries.json', 'data/provinces.geojson', 'data/ahead.json', 'data/impact.json', 'data/decree-notes.json'];
     const results = await Promise.allSettled(resources.map(fetchJSON));
     if (results[0].status === 'rejected') throw results[0].reason;
     state.data = results[0].value;
@@ -1111,6 +1112,7 @@ async function init() {
     state.ahead = results[3].status === 'fulfilled' ? results[3].value : null;
     state.ways = state.ahead ? zoneHighways(state.ahead) : [];
     state.impact = results[4].status === 'fulfilled' ? results[4].value : null;
+    state.notes = results[5].status === 'fulfilled' ? results[5].value : null;
     indexData(todayInBangkok());
     registerDataNames(state);
     fillOptions();
