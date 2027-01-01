@@ -55,7 +55,7 @@ import {LOOK} from './look.js';
 import {presetFor, applyPreset, fitPitched} from './camera.js';
 import {buildBreadcrumb, renderBreadcrumb} from './breadcrumb.js';
 import {createCodec, createNavigator} from './shell/url.js';
-import {mapBudget, budgetPixelRatio, reloadOnContextLoss} from './shell/maplibre-guard.js';
+import {mapBudget, budgetPixelRatio, reloadOnContextLoss, mapTrouble} from './shell/maplibre-guard.js';
 import {pageTitle} from './shell/title.js';
 import {installFinder} from './shell/finder.js';
 import * as FIND from './find.js';
@@ -923,9 +923,7 @@ async function startMap() {
     initMap();
   } catch (e) {
     el.hidden = false;
-    // A browser without 3D drawing answers with a long technical text: say it in words a reader can act on.
-    const why = /webgl/i.test(e.message || '') ? L('เบราว์เซอร์นี้ปิดการวาดภาพ 3 มิติ (WebGL) ไว้ ลองเปิดในเบราว์เซอร์อื่น', 'This browser has 3D drawing (WebGL) switched off; try another one') : String(e.message || '').slice(0, 140);
-    el.innerHTML = `<p>${L('โหลดแผนที่ไม่สำเร็จ ข้อมูล ตาราง และกราฟยังใช้งานได้', 'The map did not load; the data, table and charts still work')}</p><p class="hint">${esc(why)}</p><button type="button" class="btn">${L('ลองโหลดแผนที่ใหม่', 'Try the map again')}</button>`;
+    el.innerHTML = `<p>${L('โหลดแผนที่ไม่สำเร็จ ข้อมูล ตาราง และกราฟยังใช้งานได้', 'The map did not load; the data, table and charts still work')}</p><p class="hint">${esc(mapTrouble(e))}</p><button type="button" class="btn">${L('ลองโหลดแผนที่ใหม่', 'Try the map again')}</button>`;
     el.querySelector('button').onclick = event => { event.target.disabled = true; startMap(); };
     console.warn(e);
   }
